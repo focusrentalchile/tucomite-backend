@@ -1104,7 +1104,7 @@ def submit_completion(
         assignee = access.get_user(current.assignee_user_id)
         role = access.get_role(assignee.role_id) if assignee else None
         role_name = (role.name if role else "").casefold()
-        if role_name not in {"committee", "client"}:
+        if role_name not in {"committee", "client", "admin_assistant"}:
             raise HTTPException(
                 status_code=409,
                 detail="When the assignee is not the client or committee, completion must be submitted from Gestión.",

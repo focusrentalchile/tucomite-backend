@@ -57,7 +57,13 @@ def test_assignable_invite_roles_exclude_legal() -> None:
     from app.services.invitation_service import ASSIGNABLE_INVITE_ROLES
 
     assert "legal" not in ASSIGNABLE_INVITE_ROLES
-    assert {"administrator", "committee", "caretaker", "resident"} <= ASSIGNABLE_INVITE_ROLES
+    assert {
+        "administrator",
+        "committee",
+        "caretaker",
+        "resident",
+        "admin_assistant",
+    } <= ASSIGNABLE_INVITE_ROLES
 
 
 def test_list_for_actor_hides_platform_invites_from_client() -> None:

@@ -17,7 +17,29 @@ DEMO_CLIENT_EMAIL = "client@tucomite.cl"
 LEGACY_DEMO_CLIENT_EMAIL = "admin@tucomite.cl"
 
 # English role keys. The admin site translates them in the Spanish locale.
-# Default building roles: committee, caretaker (Mayordomo), resident, legal, client, administrator.
+# Default building roles: committee, caretaker, resident, legal, client,
+# admin_assistant (Asistente de administrador), administrator.
+CLIENT_PERMISSIONS: frozenset[str] = frozenset(
+    {
+        "agreements.view",
+        "agreements.vote",
+        "matters.create",
+        "matters.comment",
+        "tasks.assign",
+        "progress.view",
+        "progress.update",
+        "documents.view",
+        "notifications.receive",
+        "users.view",
+        "users.create",
+        "users.delete",
+        "management.approve_import",
+        "legal.view",
+        "support.view",
+        "support.create",
+    }
+)
+
 STARTER_ROLES: dict[str, frozenset[str]] = {
     "committee": frozenset(
         {
@@ -82,26 +104,9 @@ STARTER_ROLES: dict[str, frozenset[str]] = {
         }
     ),
     # Building owner. Full building tools except Gestión (administrators only).
-    "client": frozenset(
-        {
-            "agreements.view",
-            "agreements.vote",
-            "matters.create",
-            "matters.comment",
-            "tasks.assign",
-            "progress.view",
-            "progress.update",
-            "documents.view",
-            "notifications.receive",
-            "users.view",
-            "users.create",
-            "users.delete",
-            "management.approve_import",
-            "legal.view",
-            "support.view",
-            "support.create",
-        }
-    ),
+    "client": CLIENT_PERMISSIONS,
+    # Same tools as client; assignable (the owner role itself is not).
+    "admin_assistant": CLIENT_PERMISSIONS,
 }
 
 # Shown on /roles. Not offered when assigning a role in Usuarios (one owner per building).

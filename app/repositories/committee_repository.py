@@ -10,7 +10,7 @@ from app.models.access import RoleModel, UserModel
 from app.models.committee import CommitteeMemberModel
 
 # Roles that sit as topic voting / confirmation seats.
-VOTER_ROLE_NAMES = frozenset({"committee", "client"})
+VOTER_ROLE_NAMES = frozenset({"committee", "client", "admin_assistant"})
 
 
 class CommitteeRepository(Protocol):

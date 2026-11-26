@@ -6,7 +6,7 @@ from app.repositories.committee_repository import SqlCommitteeRepository
 
 # Role keys that may manage topics and sit as committee voters.
 # Building owner (client) is a committee member and may vote.
-COMMITTEE_CAPABLE_ROLES = frozenset({"committee", "client"})
+COMMITTEE_CAPABLE_ROLES = frozenset({"committee", "client", "admin_assistant"})
 
 # Catalog keys that unlock committee-style topic work for custom roles.
 COMMITTEE_PERMISSIONS = frozenset({"matters.create", "matters.comment", "agreements.vote"})

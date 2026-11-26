@@ -38,7 +38,7 @@ from app.services.platform_settings_service import PlatformSettingsService
 logger = logging.getLogger(__name__)
 
 ASSIGNABLE_INVITE_ROLES = frozenset(
-    {"administrator", "committee", "caretaker", "resident"},
+    {"administrator", "committee", "caretaker", "resident", "admin_assistant"},
 )
 
 # 1x1 transparent GIF
