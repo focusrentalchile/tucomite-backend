@@ -182,7 +182,14 @@ def _topic_response(
     no_consensus: bool = False,
     consensus_ends_at: str | None = None,
     avatar_by_user: dict[str, str] | None = None,
+    board_only: bool = False,
 ) -> TopicResponse:
+    """Build a topic payload.
+
+    ``board_only`` omits opinions, media, and Resultado evidence so GET /topics
+    stays light; the full payload is loaded when opening one topic.
+    """
+    vote_avatars = None if board_only else avatar_by_user
     return TopicResponse(
         id=topic.id,
         title=topic.title,
@@ -204,34 +211,95 @@ def _topic_response(
         voting_starts_at=topic.voting_starts_at,
         voting_ends_at=topic.voting_ends_at,
         status_entered_at=topic.status_entered_at or topic.created_at,
-        votes=[_vote_response(vote, avatar_by_user) for vote in votes],
-        opinions=_opinion_responses(opinions or [], avatar_by_user),
-        attachments=[_attachment_response(item) for item in (attachments or [])],
+        votes=[_vote_response(vote, vote_avatars) for vote in votes],
+        opinions=[] if board_only else _opinion_responses(opinions or [], avatar_by_user),
+        attachments=(
+            []
+            if board_only
+            else [_attachment_response(item) for item in (attachments or [])]
+        ),
         completion_note=topic.completion_note,
         completion_submitted_at=topic.completion_submitted_at,
         completion_round=max(1, int(topic.completion_round or 1)),
         completion_rounds=[
             {
                 "round_number": item.round_number,
-                "note": item.note,
+                "note": item.note if not board_only else "",
                 "submitted_at": item.submitted_at,
                 "closed_at": item.closed_at,
                 "outcome": item.outcome if item.outcome in {"failed", "passed"} else "failed",
-                "confirmations": [_confirmation_response(vote) for vote in item.confirmations],
-                "attachments": [_attachment_response(file) for file in item.attachments],
+                "confirmations": (
+                    []
+                    if board_only
+                    else [_confirmation_response(vote) for vote in item.confirmations]
+                ),
+                "attachments": (
+                    []
+                    if board_only
+                    else [_attachment_response(file) for file in item.attachments]
+                ),
             }
             for item in topic.completion_rounds
         ],
-        completion_attachments=[
-            _attachment_response(item) for item in (completion_attachments or [])
-        ],
-        confirmations=[_confirmation_response(item) for item in (confirmations or [])],
+        completion_attachments=(
+            []
+            if board_only
+            else [_attachment_response(item) for item in (completion_attachments or [])]
+        ),
+        confirmations=(
+            []
+            if board_only
+            else [_confirmation_response(item) for item in (confirmations or [])]
+        ),
         unread_opinion_count=unread_opinion_count,
         opinions_last_seen_at=opinions_last_seen_at,
         assign_ready=assign_ready,
         has_assign_ready_alert=assign_ready,
         no_consensus=no_consensus,
         consensus_ends_at=consensus_ends_at,
+    )
+
+
+def _build_topic_detail_response(
+    service: TopicService,
+    db: Session,
+    topic: TopicRecord,
+    *,
+    actor: Actor,
+    committee_size: int,
+) -> TopicResponse:
+    """Full topic payload for the detail modal (media, opinions, avatars)."""
+    topic_id = topic.id
+    votes = service.list_votes_for_topics([topic_id])
+    opinions = service.list_opinions_for_topics([topic_id])
+    attachments = service.list_attachments_for_topics([topic_id])
+    completion_attachments = service.list_completion_attachments_for_topics([topic_id])
+    confirmations = service.list_confirmations_for_topics([topic_id])
+    assignee_roles = _assignee_role_map(db, [topic])
+    reads = service.list_opinion_reads(actor.user_id, [topic_id])
+    author_ids = {vote.author_id for vote in votes} | {opinion.author_id for opinion in opinions}
+    avatar_by_user = _avatar_by_user_ids(db, author_ids)
+    return _topic_response(
+        topic,
+        votes,
+        opinions,
+        attachments,
+        completion_attachments,
+        confirmations,
+        assignee_role_key=(
+            assignee_roles.get(topic.assignee_user_id) if topic.assignee_user_id else None
+        ),
+        unread_opinion_count=unread_opinion_count_for(
+            opinions,
+            actor_id=actor.user_id,
+            last_seen_at=reads.get(topic_id),
+        ),
+        opinions_last_seen_at=reads.get(topic_id),
+        assign_ready=is_assign_ready(topic, votes, committee_size),
+        no_consensus=is_no_consensus(topic, votes, committee_size),
+        consensus_ends_at=None,
+        avatar_by_user=avatar_by_user,
+        board_only=False,
     )
 
 
@@ -368,14 +436,13 @@ def read_topics(
     actor: Actor = Depends(get_current_actor),
     db: Session = Depends(get_db),
 ) -> TopicListResponse:
-    """Return open-period topics with votes, opinions, and attachments."""
+    """Return open-period board cards without modal media (opinions, files, avatars)."""
     if not actor.client_id:
         return TopicListResponse(items=[])
     topics = _topics_for_open_period(service, db, client_id=actor.client_id)
     committee_size = SqlCommitteeRepository(db).count_voter_seats(actor.client_id)
     healed: list = []
     for topic in topics:
-        previous_status = topic.status_id
         try:
             next_topic = service.seal_failed_completion_if_needed(
                 topic,
@@ -389,41 +456,18 @@ def read_topics(
                 pass
             healed.append(topic)
             continue
-        if next_topic.status_id == CLOSED_STATUS_ID:
-            # Publish (or retry) the acta for every closed topic, including already-closed ones.
-            try:
-                _publish_agreement_best_effort(
-                    db,
-                    topic_id=next_topic.id,
-                    client_id=actor.client_id or next_topic.client_id,
-                )
-            except Exception:  # noqa: BLE001 — never block the Temas board
-                logger.exception("Agreement heal publish crashed for %s", next_topic.id)
+        # PDF actas are published on close / Acuerdos — not on every board poll.
         healed.append(next_topic)
     topics = healed
     topic_ids = [topic.id for topic in topics]
     votes = service.list_votes_for_topics(topic_ids)
     opinions = service.list_opinions_for_topics(topic_ids)
-    attachments = service.list_attachments_for_topics(topic_ids)
-    completion_attachments = service.list_completion_attachments_for_topics(topic_ids)
-    confirmations = service.list_confirmations_for_topics(topic_ids)
     by_topic: dict[str, list[TopicVoteRecord]] = {topic.id: [] for topic in topics}
     opinions_by_topic: dict[str, list[TopicOpinionRecord]] = {topic.id: [] for topic in topics}
-    attachments_by_topic: dict[str, list[TopicAttachmentRecord]] = {topic.id: [] for topic in topics}
-    completion_by_topic: dict[str, list[TopicAttachmentRecord]] = {topic.id: [] for topic in topics}
-    confirmations_by_topic: dict[str, list[TopicConfirmationRecord]] = {
-        topic.id: [] for topic in topics
-    }
     for vote in votes:
         by_topic.setdefault(vote.topic_id, []).append(vote)
     for opinion in opinions:
         opinions_by_topic.setdefault(opinion.topic_id, []).append(opinion)
-    for attachment in attachments:
-        attachments_by_topic.setdefault(attachment.topic_id, []).append(attachment)
-    for attachment in completion_attachments:
-        completion_by_topic.setdefault(attachment.topic_id, []).append(attachment)
-    for confirmation in confirmations:
-        confirmations_by_topic.setdefault(confirmation.topic_id, []).append(confirmation)
     # Notify once when everyone voted without a majority, or vote hours ended without one.
     topics_repo = SqlTopicRepository(db)
     for topic in topics:
@@ -445,17 +489,11 @@ def read_topics(
             logger.exception("No-consensus notify failed for topic %s", topic.id)
     assignee_roles = _assignee_role_map(db, topics)
     reads = service.list_opinion_reads(actor.user_id, topic_ids)
-    author_ids = {vote.author_id for vote in votes} | {opinion.author_id for opinion in opinions}
-    avatar_by_user = _avatar_by_user_ids(db, author_ids)
     return TopicListResponse(
         items=[
             _topic_response(
                 topic,
                 by_topic.get(topic.id, []),
-                opinions_by_topic.get(topic.id, []),
-                attachments_by_topic.get(topic.id, []),
-                completion_by_topic.get(topic.id, []),
-                confirmations_by_topic.get(topic.id, []),
                 assignee_role_key=(
                     assignee_roles.get(topic.assignee_user_id)
                     if topic.assignee_user_id
@@ -478,10 +516,51 @@ def read_topics(
                     committee_size,
                 ),
                 consensus_ends_at=None,
-                avatar_by_user=avatar_by_user,
+                board_only=True,
             )
             for topic in topics
         ],
+    )
+
+
+@router.get("/topics/{topic_id}", response_model=TopicResponse)
+def read_topic(
+    topic_id: str,
+    service: TopicService = Depends(get_topic_service),
+    actor: Actor = Depends(get_current_actor),
+    db: Session = Depends(get_db),
+) -> TopicResponse:
+    """Return one topic with opinions, media, and avatars for the detail modal."""
+    if not actor.client_id:
+        raise HTTPException(status_code=403, detail="Forbidden.")
+    topics = _topics_for_open_period(service, db, client_id=actor.client_id)
+    topic = next((item for item in topics if item.id == topic_id), None)
+    if topic is None:
+        raise HTTPException(status_code=404, detail="Topic not found.")
+    committee_size = SqlCommitteeRepository(db).count_voter_seats(actor.client_id)
+    try:
+        topic = service.seal_failed_completion_if_needed(topic, committee_size=committee_size)
+    except Exception:
+        logger.exception("Topic heal failed for %s", topic_id)
+        try:
+            db.rollback()
+        except Exception:
+            pass
+    if topic.status_id == CLOSED_STATUS_ID:
+        try:
+            _publish_agreement_best_effort(
+                db,
+                topic_id=topic.id,
+                client_id=actor.client_id or topic.client_id,
+            )
+        except Exception:  # noqa: BLE001 — detail must still open
+            logger.exception("Agreement heal publish crashed for %s", topic.id)
+    return _build_topic_detail_response(
+        service,
+        db,
+        topic,
+        actor=actor,
+        committee_size=committee_size,
     )
 
 
