@@ -258,16 +258,6 @@ def build_agreement_pdf(
         textColor=INK,
         alignment=TA_RIGHT,
     )
-    original_style = ParagraphStyle(
-        "DteOriginal",
-        parent=styles["Normal"],
-        fontName="Helvetica-Bold",
-        fontSize=10,
-        leading=12,
-        textColor=RED,
-        alignment=TA_CENTER,
-    )
-
     folio_label = _format_folio(folio, document_id)
     issued = _format_date(issued_at or closed_at or "") or "—"
     closed = _format_date(closed_at) if closed_at else "—"
@@ -540,21 +530,18 @@ def build_agreement_pdf(
             Paragraph("(=)", td_center),
             Paragraph(f"<b>{_escape(result_label)}</b>", total_value),
         ],
-        [Paragraph("ORIGINAL", original_style), "", ""],
     ]
     totals = Table(totals_data, colWidths=[content_width * 0.28, content_width * 0.08, content_width * 0.14])
     totals.setStyle(
         TableStyle(
             [
-                ("BOX", (0, 0), (-1, -2), 1.0, INK),
-                ("INNERGRID", (0, 0), (-1, -2), 0.5, INK),
-                ("SPAN", (0, -1), (-1, -1)),
-                ("ALIGN", (0, -1), (-1, -1), "CENTER"),
+                ("BOX", (0, 0), (-1, -1), 1.0, INK),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, INK),
                 ("TOPPADDING", (0, 0), (-1, -1), 4),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
                 ("LEFTPADDING", (0, 0), (-1, -1), 5),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-                ("BACKGROUND", (0, -2), (-1, -2), LIGHT_GRAY),
+                ("BACKGROUND", (0, -1), (-1, -1), LIGHT_GRAY),
             ],
         ),
     )
@@ -572,18 +559,52 @@ def build_agreement_pdf(
     )
     story.append(footer)
 
+    story.append(Spacer(1, 10))
+    story.append(Paragraph("COMENTARIOS", section_title))
+    comment_header = [
+        Paragraph("INTEGRANTE", th_style),
+        Paragraph("FECHA", th_style),
+        Paragraph("COMENTARIO", th_style),
+    ]
+    comment_rows: list[list] = [comment_header]
     if opinions:
-        story.append(Spacer(1, 10))
-        story.append(Paragraph("Comentarios registrados", section_title))
         for opinion in opinions:
             when = _format_date(opinion.created_at) if opinion.created_at else "—"
-            story.append(
-                Paragraph(
-                    f"<b>{_escape(opinion.author_name or 'Integrante')}</b> · {_escape(when)}: "
-                    f"{_escape(opinion.body or '—')}",
-                    label_style,
-                ),
+            comment_rows.append(
+                [
+                    Paragraph(_escape(opinion.author_name or "Integrante"), td_style),
+                    Paragraph(_escape(when), td_center),
+                    Paragraph(_escape(opinion.body or "—"), td_style),
+                ],
             )
+    else:
+        comment_rows.append(
+            [
+                Paragraph("—", td_center),
+                Paragraph("—", td_center),
+                Paragraph("No se registraron comentarios.", td_style),
+            ],
+        )
+    comments_table = Table(
+        comment_rows,
+        colWidths=[content_width * 0.28, content_width * 0.18, content_width * 0.54],
+    )
+    comments_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), INK),
+                ("TEXTCOLOR", (0, 0), (-1, 0), WHITE),
+                ("BOX", (0, 0), (-1, -1), 1.0, INK),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, INK),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ],
+        ),
+    )
+    story.append(comments_table)
 
     rounds = list(completion_rounds or [])
     if rounds:
