@@ -273,7 +273,7 @@ class AgreementService:
         client_id: str | None,
         folio: int,
     ) -> tuple[bytes, str]:
-        building_name = self._building_name(client_id)
+        building_name, administrator_name = self._building_meta(client_id)
         try:
             pdf_bytes = build_agreement_pdf(
                 title=topic.title,
@@ -294,7 +294,7 @@ class AgreementService:
                 completion_submitted_at=topic.completion_submitted_at,
                 confirmations=built["confirmations"],
                 completion_rounds=list(topic.completion_rounds or ()),
-                assignee_name=None,
+                assignee_name=administrator_name,
                 document_id=document_id,
                 issued_at=issued_at,
                 folio=folio,
@@ -313,10 +313,17 @@ class AgreementService:
         return list(list_fn([topic_id]))
 
     def _building_name(self, client_id: str | None) -> str | None:
+        name, _admin = self._building_meta(client_id)
+        return name
+
+    def _building_meta(self, client_id: str | None) -> tuple[str | None, str | None]:
         if not client_id or self._clients is None:
-            return None
+            return None, None
         client = self._clients.get_client(client_id)
-        return client.name if client is not None else None
+        if client is None:
+            return None, None
+        admin = (getattr(client, "responsible_name", None) or "").strip() or None
+        return client.name, admin
 
     def _vote_result(self, yes_count: int, no_count: int, abstain_count: int) -> str:
         if yes_count == 0 and no_count == 0 and abstain_count == 0:

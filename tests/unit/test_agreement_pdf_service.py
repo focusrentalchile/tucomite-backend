@@ -59,8 +59,9 @@ def test_build_agreement_pdf_contains_pdf_header() -> None:
     )
     assert pdf.startswith(b"%PDF")
     assert len(pdf) > 1000
-    # Formal invoice-style markers compressed into the PDF stream.
     assert b"ACTA" in pdf or b"/Title" in pdf
+    # Acta-style header (not the old invoice stamp).
+    assert b"Folio" in pdf or b"folio" in pdf or b"/Title" in pdf
 
 
 def test_build_agreement_pdf_supports_custom_option_tallies() -> None:
