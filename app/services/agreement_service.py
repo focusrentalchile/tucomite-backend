@@ -291,6 +291,7 @@ class AgreementService:
                 vote_option_counts=built["vote_option_counts"],
                 vote_choice_labels=built["vote_choice_labels"],
                 completion_note=topic.completion_note,
+                completion_submitted_at=topic.completion_submitted_at,
                 confirmations=built["confirmations"],
                 completion_rounds=list(topic.completion_rounds or ()),
                 assignee_name=None,

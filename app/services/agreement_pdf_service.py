@@ -57,11 +57,11 @@ VOTE_LABELS = {
 }
 
 RESULT_LABELS = {
-    VOTE_RESULT_APPROVED: "APROBADO",
-    VOTE_RESULT_REJECTED: "RECHAZADO",
-    VOTE_RESULT_TIED: "EMPATE",
-    VOTE_RESULT_NO_VOTES: "SIN VOTOS",
-    VOTE_RESULT_CUSTOM: "OPCIONES PERSONALIZADAS",
+    VOTE_RESULT_APPROVED: "Aprobado",
+    VOTE_RESULT_REJECTED: "Rechazado",
+    VOTE_RESULT_TIED: "Empate",
+    VOTE_RESULT_NO_VOTES: "Sin votos",
+    VOTE_RESULT_CUSTOM: "Opciones personalizadas",
 }
 
 
@@ -124,6 +124,7 @@ def build_agreement_pdf(
     vote_option_counts: list[tuple[str, int]] | None = None,
     vote_choice_labels: dict[str, str] | None = None,
     completion_note: str | None = None,
+    completion_submitted_at: str | None = None,
     confirmations: list[TopicConfirmationRecord] | None = None,
     completion_rounds: list[TopicCompletionRoundRecord] | None = None,
     assignee_name: str | None = None,
@@ -261,10 +262,13 @@ def build_agreement_pdf(
     folio_label = _format_folio(folio, document_id)
     issued = _format_date(issued_at or closed_at or "") or "—"
     closed = _format_date(closed_at) if closed_at else "—"
-    result_label = RESULT_LABELS.get(vote_result, vote_result.upper())
+    result_label = _sentence_case(RESULT_LABELS.get(vote_result, vote_result))
     category = CATEGORY_LABELS.get(category_key, category_key or "—")
     community = building_name or "Comunidad"
     choice_labels = {**VOTE_LABELS, **(vote_choice_labels or {})}
+    completion_date = _format_date(completion_submitted_at) if completion_submitted_at else ""
+    if not completion_date and completion_note:
+        completion_date = closed if closed != "—" else issued
 
     if vote_option_counts:
         tally = " · ".join(f"{label}: {count}" for label, count in vote_option_counts)
@@ -372,7 +376,7 @@ def build_agreement_pdf(
             Paragraph("1", td_center),
             Paragraph("Descripción del tema", td_style),
             Paragraph(_escape(description or "Sin descripción."), td_style),
-            Paragraph(result_label, td_center),
+            Paragraph(_escape(result_label), td_center),
         ],
     )
     rows.append(
@@ -380,7 +384,7 @@ def build_agreement_pdf(
             Paragraph("2", td_center),
             Paragraph("Solución entregada", td_style),
             Paragraph(_escape(completion_note or "Sin nota de solución."), td_style),
-            Paragraph("—", td_center),
+            Paragraph(_escape(completion_date or "—"), td_center),
         ],
     )
 
@@ -392,7 +396,10 @@ def build_agreement_pdf(
                     Paragraph(str(item_no), td_center),
                     Paragraph("Voto del integrante", td_style),
                     Paragraph(_escape(vote.author_name or "Sin nombre"), td_style),
-                    Paragraph(_escape(choice_labels.get(vote.choice, vote.choice)), td_center),
+                    Paragraph(
+                        _escape(_sentence_case(choice_labels.get(vote.choice, vote.choice))),
+                        td_center,
+                    ),
                 ],
             )
             item_no += 1
@@ -419,22 +426,10 @@ def build_agreement_pdf(
                     Paragraph(str(item_no), td_center),
                     Paragraph("Confirmación del comité", td_style),
                     Paragraph(_escape(detail), td_style),
-                    Paragraph(choice, td_center),
+                    Paragraph(_escape(_sentence_case(choice)), td_center),
                 ],
             )
             item_no += 1
-
-    # Pad empty body so the grid looks like a factura table.
-    min_body_rows = 10
-    while len(rows) < min_body_rows + 1:
-        rows.append(
-            [
-                Paragraph(" ", td_center),
-                Paragraph(" ", td_style),
-                Paragraph(" ", td_style),
-                Paragraph(" ", td_center),
-            ],
-        )
 
     col_widths = [
         content_width * 0.08,
@@ -463,7 +458,7 @@ def build_agreement_pdf(
 
     story.append(
         Paragraph(
-            f"RESULTADO DEL ACUERDO: {_escape(result_label)} · {_escape(tally)}",
+            f"Resultado del acuerdo: {_escape(result_label)} · {_escape(tally)}",
             amount_words,
         ),
     )
@@ -499,32 +494,32 @@ def build_agreement_pdf(
     no_ready = sum(1 for item in confirmation_rows if (item.choice or "").casefold() == "no")
     totals_data = [
         [
-            Paragraph("VOTOS A FAVOR", total_label),
+            Paragraph("Votos a favor", total_label),
             Paragraph("(=)", td_center),
             Paragraph(str(vote_yes), total_value),
         ],
         [
-            Paragraph("VOTOS EN CONTRA", total_label),
+            Paragraph("Votos en contra", total_label),
             Paragraph("(+)", td_center),
             Paragraph(str(vote_no), total_value),
         ],
         [
-            Paragraph("ABSTENCIONES", total_label),
+            Paragraph("Abstenciones", total_label),
             Paragraph("(+)", td_center),
             Paragraph(str(vote_abstain), total_value),
         ],
         [
-            Paragraph("CONFIRMACIONES SÍ", total_label),
+            Paragraph("Confirmaciones sí", total_label),
             Paragraph("(=)", td_center),
             Paragraph(str(yes_ready), total_value),
         ],
         [
-            Paragraph("CONFIRMACIONES NO", total_label),
+            Paragraph("Confirmaciones no", total_label),
             Paragraph("(+)", td_center),
             Paragraph(str(no_ready), total_value),
         ],
         [
-            Paragraph("<b>RESULTADO</b>", total_label),
+            Paragraph("<b>Resultado</b>", total_label),
             Paragraph("(=)", td_center),
             Paragraph(f"<b>{_escape(result_label)}</b>", total_value),
         ],
@@ -674,3 +669,18 @@ def _format_date(value: str | None) -> str:
     if len(cleaned) >= 10 and cleaned[4] == "-" and cleaned[7] == "-":
         return f"{cleaned[8:10]}-{cleaned[5:7]}-{cleaned[0:4]}"
     return cleaned
+
+
+def _sentence_case(value: str) -> str:
+    """Lowercase the phrase and capitalize only the first letter (hola → Hola).
+
+    A single all-caps token of 3 letters or fewer stays as-is (IVA, SII).
+    Longer shouty text is normalized (APROBADO → Aprobado, EN CONTRA → En contra).
+    """
+    text = " ".join((value or "").split())
+    if not text:
+        return text
+    if " " not in text and text.isupper() and len(text) <= 3:
+        return text
+    lowered = text.lower()
+    return lowered[0].upper() + lowered[1:]
