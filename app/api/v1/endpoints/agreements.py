@@ -35,6 +35,7 @@ def _response(item: AgreementRecord) -> AgreementResponse:
         closed_at=item.closed_at,
         created_at=item.created_at,
         pdf_name=item.pdf_name,
+        folio=getattr(item, "folio", 0) or 0,
     )
 
 

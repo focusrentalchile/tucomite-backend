@@ -30,5 +30,6 @@ class AgreementModel(Base):
     closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     pdf_name: Mapped[str] = mapped_column(String(255), default="")
+    folio: Mapped[int] = mapped_column(Integer, default=0, index=True)
     # LONGBLOB: branded PDFs with logo exceed MySQL BLOB (64 KiB).
     pdf_bytes: Mapped[bytes] = mapped_column(LONGBLOB().with_variant(LargeBinary(), "sqlite"))

@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from typing import Protocol
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.domain.agreements import AgreementDetailRecord, AgreementRecord
@@ -25,7 +25,17 @@ class AgreementRepository(Protocol):
     def add(self, agreement: AgreementDetailRecord) -> AgreementRecord:
         """Insert one agreement."""
 
-    def update_pdf(self, agreement_id: str, *, pdf_name: str, pdf_bytes: bytes) -> AgreementDetailRecord | None:
+    def next_folio(self, client_id: str | None) -> int:
+        """Return the next correlative folio for a building."""
+
+    def update_pdf(
+        self,
+        agreement_id: str,
+        *,
+        pdf_name: str,
+        pdf_bytes: bytes,
+        folio: int | None = None,
+    ) -> AgreementDetailRecord | None:
         """Replace the stored PDF for one agreement."""
 
 
@@ -56,6 +66,15 @@ class SqlAgreementRepository:
         rows = self._session.scalars(query).all()
         return [self._record(row) for row in rows]
 
+    def next_folio(self, client_id: str | None) -> int:
+        query = select(func.coalesce(func.max(AgreementModel.folio), 0))
+        if client_id is None:
+            query = query.where(AgreementModel.client_id.is_(None))
+        else:
+            query = query.where(AgreementModel.client_id == client_id)
+        current = self._session.scalar(query)
+        return int(current or 0) + 1
+
     def add(self, agreement: AgreementDetailRecord) -> AgreementRecord:
         created = datetime.fromisoformat(agreement.created_at.replace("Z", "+00:00"))
         if created.tzinfo is not None:
@@ -83,6 +102,7 @@ class SqlAgreementRepository:
                 closed_at=closed,
                 created_at=created,
                 pdf_name=agreement.pdf_name,
+                folio=int(agreement.folio or 0),
                 pdf_bytes=agreement.pdf_bytes,
             ),
         )
@@ -92,12 +112,21 @@ class SqlAgreementRepository:
             return agreement
         return self._record(stored)
 
-    def update_pdf(self, agreement_id: str, *, pdf_name: str, pdf_bytes: bytes) -> AgreementDetailRecord | None:
+    def update_pdf(
+        self,
+        agreement_id: str,
+        *,
+        pdf_name: str,
+        pdf_bytes: bytes,
+        folio: int | None = None,
+    ) -> AgreementDetailRecord | None:
         row = self._session.get(AgreementModel, agreement_id)
         if row is None:
             return None
         row.pdf_name = pdf_name
         row.pdf_bytes = pdf_bytes
+        if folio is not None and folio > 0:
+            row.folio = folio
         self._session.flush()
         return self._detail(row)
 
@@ -127,6 +156,7 @@ class SqlAgreementRepository:
             closed_at=closed,
             created_at=created_at,
             pdf_name=row.pdf_name,
+            folio=int(getattr(row, "folio", 0) or 0),
         )
 
     def _detail(self, row: AgreementModel) -> AgreementDetailRecord:
@@ -148,5 +178,6 @@ class SqlAgreementRepository:
             closed_at=base.closed_at,
             created_at=base.created_at,
             pdf_name=base.pdf_name,
+            folio=base.folio,
             pdf_bytes=bytes(row.pdf_bytes or b""),
         )

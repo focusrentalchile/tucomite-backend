@@ -22,6 +22,7 @@ class AgreementResponse(BaseModel):
     closed_at: str | None = None
     created_at: str
     pdf_name: str
+    folio: int = 0
 
 
 class AgreementListResponse(BaseModel):

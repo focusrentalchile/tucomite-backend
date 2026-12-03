@@ -96,7 +96,9 @@ def _logo_path() -> Path | None:
     return path if path.is_file() else None
 
 
-def _folio_from_id(document_id: str | None) -> str:
+def _format_folio(folio: int | None, document_id: str | None = None) -> str:
+    if folio is not None and int(folio) > 0:
+        return str(int(folio))
     raw = (document_id or "").strip().replace("-", "").upper()
     if len(raw) >= 8:
         return f"{raw[:4]}-{raw[4:8]}"
@@ -127,6 +129,7 @@ def build_agreement_pdf(
     assignee_name: str | None = None,
     document_id: str | None = None,
     issued_at: str | None = None,
+    folio: int | None = None,
 ) -> bytes:
     """Return PDF bytes for one agreement acta in Chilean DTE invoice layout."""
     buffer = BytesIO()
@@ -163,15 +166,6 @@ def build_agreement_pdf(
         leading=10,
         textColor=MUTED,
         alignment=TA_LEFT,
-    )
-    sii_under = ParagraphStyle(
-        "DteSiiUnder",
-        parent=styles["Normal"],
-        fontName="Helvetica",
-        fontSize=7.5,
-        leading=9,
-        textColor=INK,
-        alignment=TA_CENTER,
     )
     section_title = ParagraphStyle(
         "DteSectionTitle",
@@ -274,7 +268,7 @@ def build_agreement_pdf(
         alignment=TA_CENTER,
     )
 
-    folio = _folio_from_id(document_id)
+    folio_label = _format_folio(folio, document_id)
     issued = _format_date(issued_at or closed_at or "") or "—"
     closed = _format_date(closed_at) if closed_at else "—"
     result_label = RESULT_LABELS.get(vote_result, vote_result.upper())
@@ -309,7 +303,7 @@ def build_agreement_pdf(
         height=78,
         rut_line="ACTA OFICIAL",
         title="ACTA DE ACUERDO",
-        number=f"Nº {folio}",
+        number=f"Nº {folio_label}",
     )
     header = Table([[brand_bits, stamp]], colWidths=[content_width - 200, 200])
     header.setStyle(
@@ -325,8 +319,7 @@ def build_agreement_pdf(
         ),
     )
     story.append(header)
-    story.append(Paragraph("Tu Comité · Respaldo del acuerdo del comité", sii_under))
-    story.append(Spacer(1, 8))
+    story.append(Spacer(1, 10))
 
     # --- Datos del acuerdo (receptor-style block) ---
     receptor_title = Table(
@@ -359,7 +352,7 @@ def build_agreement_pdf(
         _meta_line("Fecha cierre", closed, label_style, value_style),
         _meta_line("Resultado", result_label, label_style, value_style),
         _meta_line("Votación", tally, label_style, value_style),
-        _meta_line("N° documento", folio, label_style, value_style),
+        _meta_line("N° documento", folio_label, label_style, value_style),
     ]
     meta = Table([[left_meta, right_meta]], colWidths=[content_width / 2, content_width / 2])
     meta.setStyle(

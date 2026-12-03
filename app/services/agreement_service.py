@@ -101,12 +101,14 @@ class AgreementService:
         built = self._compose_from_topic(topic, client_id=resolved_client)
         agreement_id = str(uuid4())
         now = datetime.now(timezone.utc).isoformat()
+        folio = self._next_folio(resolved_client)
         pdf_bytes, pdf_name = self._render_pdf(
             topic=topic,
             built=built,
             document_id=agreement_id,
             issued_at=now,
             client_id=resolved_client,
+            folio=folio,
         )
         record = AgreementDetailRecord(
             id=agreement_id,
@@ -125,6 +127,7 @@ class AgreementService:
             closed_at=topic.closed_at,
             created_at=now,
             pdf_name=pdf_name,
+            folio=folio,
             pdf_bytes=pdf_bytes,
         )
         return self._agreements.add(record)
@@ -188,17 +191,21 @@ class AgreementService:
         if topic is None:
             return None
         built = self._compose_from_topic(topic, client_id=record.client_id)
+        folio = int(record.folio or 0)
+        if folio <= 0:
+            folio = self._next_folio(record.client_id)
         pdf_bytes, pdf_name = self._render_pdf(
             topic=topic,
             built=built,
             document_id=record.id,
             issued_at=record.created_at,
             client_id=record.client_id,
+            folio=folio,
         )
         updater = getattr(self._agreements, "update_pdf", None)
         if not callable(updater):
-            return replace(record, pdf_name=pdf_name, pdf_bytes=pdf_bytes)
-        return updater(record.id, pdf_name=pdf_name, pdf_bytes=pdf_bytes)
+            return replace(record, pdf_name=pdf_name, pdf_bytes=pdf_bytes, folio=folio)
+        return updater(record.id, pdf_name=pdf_name, pdf_bytes=pdf_bytes, folio=folio)
 
     def _compose_from_topic(self, topic: TopicRecord, *, client_id: str | None) -> dict:
         topic_id = topic.id
@@ -250,6 +257,12 @@ class AgreementService:
             "client_id": client_id or topic.client_id,
         }
 
+    def _next_folio(self, client_id: str | None) -> int:
+        next_fn = getattr(self._agreements, "next_folio", None)
+        if callable(next_fn):
+            return int(next_fn(client_id))
+        return 1
+
     def _render_pdf(
         self,
         *,
@@ -258,6 +271,7 @@ class AgreementService:
         document_id: str,
         issued_at: str,
         client_id: str | None,
+        folio: int,
     ) -> tuple[bytes, str]:
         building_name = self._building_name(client_id)
         try:
@@ -282,6 +296,7 @@ class AgreementService:
                 assignee_name=None,
                 document_id=document_id,
                 issued_at=issued_at,
+                folio=folio,
             )
         except Exception:
             logger.exception("Agreement PDF failed for topic %s; storing fallback PDF", topic.id)

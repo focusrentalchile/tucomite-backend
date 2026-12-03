@@ -30,13 +30,14 @@ class AgreementRecord:
     closed_at: str | None
     created_at: str
     pdf_name: str
+    folio: int = 0
 
 
 @dataclass(frozen=True)
 class AgreementDetailRecord(AgreementRecord):
     """Agreement plus PDF bytes for download."""
 
-    pdf_bytes: bytes
+    pdf_bytes: bytes = b""
 
 
 class AgreementNotFound(Exception):

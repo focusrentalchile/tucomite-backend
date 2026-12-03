@@ -551,6 +551,35 @@ def init_database() -> None:
                     connection.execute(
                         text("ALTER TABLE `agreements` MODIFY COLUMN `pdf_bytes` LONGBLOB NOT NULL"),
                     )
+                has_folio = connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                        "WHERE TABLE_SCHEMA = DATABASE() "
+                        "AND TABLE_NAME = 'agreements' AND COLUMN_NAME = 'folio'"
+                    ),
+                ).scalar()
+                if not has_folio:
+                    connection.execute(
+                        text(
+                            "ALTER TABLE `agreements` "
+                            "ADD COLUMN `folio` INT NOT NULL DEFAULT 0"
+                        ),
+                    )
+                    # Correlative per building by creation order.
+                    connection.execute(
+                        text(
+                            "UPDATE `agreements` a "
+                            "JOIN ("
+                            "  SELECT id, ROW_NUMBER() OVER ("
+                            "    PARTITION BY COALESCE(client_id, '') "
+                            "    ORDER BY created_at ASC, id ASC"
+                            "  ) AS rn "
+                            "  FROM `agreements`"
+                            ") ranked ON ranked.id = a.id "
+                            "SET a.folio = ranked.rn "
+                            "WHERE a.folio = 0 OR a.folio IS NULL"
+                        ),
+                    )
             if periods_exist:
                 # Backfill: topics created before the column belong to their period's building.
                 connection.execute(
