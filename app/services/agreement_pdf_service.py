@@ -559,6 +559,7 @@ def build_agreement_pdf(
 
     story.append(Spacer(1, 10))
     story.append(Paragraph("COMENTARIOS", section_title))
+    story.append(Spacer(1, 8))
     comment_header = [
         Paragraph("INTEGRANTE", th_style),
         Paragraph("FECHA", th_style),
