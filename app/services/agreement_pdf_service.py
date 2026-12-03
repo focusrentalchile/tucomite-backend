@@ -341,8 +341,6 @@ def build_agreement_pdf(
         _meta_line("Fecha emisión", issued, label_style, value_style),
         _meta_line("Fecha cierre", closed, label_style, value_style),
         _meta_line("Resultado", result_label, label_style, value_style),
-        _meta_line("Votación", tally, label_style, value_style),
-        _meta_line("N° documento", folio_label, label_style, value_style),
     ]
     meta = Table([[left_meta, right_meta]], colWidths=[content_width / 2, content_width / 2])
     meta.setStyle(
