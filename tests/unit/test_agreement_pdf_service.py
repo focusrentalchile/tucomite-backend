@@ -53,9 +53,13 @@ def test_build_agreement_pdf_contains_pdf_header() -> None:
                 reason="Falta una cámara",
             ),
         ],
+        document_id="a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+        issued_at="2026-03-01T15:30:00",
     )
     assert pdf.startswith(b"%PDF")
     assert len(pdf) > 1000
+    # Formal invoice-style markers compressed into the PDF stream.
+    assert b"ACTA" in pdf or b"/Title" in pdf
 
 
 def test_build_agreement_pdf_supports_custom_option_tallies() -> None:

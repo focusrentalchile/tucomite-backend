@@ -96,9 +96,9 @@ def download_agreement_pdf(
     service: AgreementService = Depends(get_agreement_service),
     _: Actor = Depends(require_permission("agreements", "view")),
 ) -> Response:
-    """Download the branded PDF acta for one agreement."""
+    """Download the formal invoice-style PDF acta for one agreement."""
     try:
-        agreement = service.get_agreement(agreement_id)
+        agreement = service.get_agreement_pdf(agreement_id)
     except AgreementNotFound as error:
         raise HTTPException(status_code=404, detail="Agreement not found.") from error
     filename = agreement.pdf_name or "acuerdo.pdf"

@@ -25,6 +25,9 @@ class AgreementRepository(Protocol):
     def add(self, agreement: AgreementDetailRecord) -> AgreementRecord:
         """Insert one agreement."""
 
+    def update_pdf(self, agreement_id: str, *, pdf_name: str, pdf_bytes: bytes) -> AgreementDetailRecord | None:
+        """Replace the stored PDF for one agreement."""
+
 
 class SqlAgreementRepository:
     """SQLAlchemy adapter for the agreements table."""
@@ -88,6 +91,15 @@ class SqlAgreementRepository:
         if stored is None:
             return agreement
         return self._record(stored)
+
+    def update_pdf(self, agreement_id: str, *, pdf_name: str, pdf_bytes: bytes) -> AgreementDetailRecord | None:
+        row = self._session.get(AgreementModel, agreement_id)
+        if row is None:
+            return None
+        row.pdf_name = pdf_name
+        row.pdf_bytes = pdf_bytes
+        self._session.flush()
+        return self._detail(row)
 
     def _record(self, row: AgreementModel) -> AgreementRecord:
         created = row.created_at
