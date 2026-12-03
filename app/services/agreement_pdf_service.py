@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 
@@ -605,10 +606,12 @@ def build_agreement_pdf(
         story.append(Spacer(1, 8))
         story.append(Paragraph("Historial de resultados rechazados", section_title))
         for round_item in rounds:
+            when = _format_date(round_item.submitted_at or round_item.closed_at)
+            when_bit = f" · {when}" if when else ""
             story.append(
                 Paragraph(
                     f"Resultado N° {round_item.round_number} "
-                    f"({_escape(round_item.outcome or 'failed')}): "
+                    f"({_escape(round_item.outcome or 'failed')}{when_bit}): "
                     f"{_escape(round_item.note or 'Sin nota.')}",
                     label_style,
                 ),
@@ -664,11 +667,61 @@ def _escape(value: str) -> str:
     )
 
 
-def _format_date(value: str | None) -> str:
-    cleaned = (value or "").strip()
+def _format_date(value: str | datetime | None) -> str:
+    """Normalize any PDF date to dd-mm-YYYY (e.g. 03-12-2026)."""
+    if value is None:
+        return ""
+    if isinstance(value, datetime):
+        return value.strftime("%d-%m-%Y")
+
+    cleaned = str(value).strip()
+    if not cleaned:
+        return ""
+
+    # Already dd-mm-YYYY (with optional time after).
+    if (
+        len(cleaned) >= 10
+        and cleaned[2] == "-"
+        and cleaned[5] == "-"
+        and cleaned[0:2].isdigit()
+        and cleaned[3:5].isdigit()
+        and cleaned[6:10].isdigit()
+    ):
+        return cleaned[:10]
+
+    parsed = _parse_date(cleaned)
+    if parsed is not None:
+        return parsed.strftime("%d-%m-%Y")
+
+    # ISO date prefix YYYY-MM-DD...
     if len(cleaned) >= 10 and cleaned[4] == "-" and cleaned[7] == "-":
         return f"{cleaned[8:10]}-{cleaned[5:7]}-{cleaned[0:4]}"
     return cleaned
+
+
+def _parse_date(value: str) -> datetime | None:
+    candidate = value.strip()
+    if candidate.endswith("Z"):
+        candidate = f"{candidate[:-1]}+00:00"
+    try:
+        return datetime.fromisoformat(candidate)
+    except ValueError:
+        pass
+
+    for fmt in (
+        "%Y-%m-%d %H:%M:%S.%f",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d",
+        "%d/%m/%Y %H:%M:%S",
+        "%d/%m/%Y",
+        "%d-%m-%Y %H:%M:%S",
+        "%d-%m-%Y",
+    ):
+        try:
+            return datetime.strptime(candidate, fmt)
+        except ValueError:
+            continue
+    return None
 
 
 def _sentence_case(value: str) -> str:
