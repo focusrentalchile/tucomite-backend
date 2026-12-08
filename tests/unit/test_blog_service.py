@@ -27,7 +27,7 @@ class InMemoryBlogRepository:
                     keywords=item.keywords,
                     description=item.description,
                     body_html="",
-                    cover_image="" if item.cover_image.startswith("data:") else item.cover_image,
+                    cover_image=item.cover_image,
                     cover_alt=item.cover_alt,
                     category=item.category,
                     author=item.author,

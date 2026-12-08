@@ -34,5 +34,8 @@ def test_super_admin_can_publish_a_post_visible_on_the_public_list() -> None:
     assert detail.status_code == 200
     assert detail.json()["title"] == "Guía de votaciones"
 
+    cover = client.get(f"/api/v1/blog/{body['slug']}/cover")
+    assert cover.status_code == 404
+
     deleted = client.delete(f"/api/v1/blog/{body['id']}")
     assert deleted.status_code == 204

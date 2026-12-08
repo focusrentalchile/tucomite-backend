@@ -4,11 +4,14 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import case, literal, select
 from sqlalchemy.orm import Session, defer
 
 from app.domain.blog import BlogPostRecord
 from app.models.blog import BlogPostModel
+
+# Sentinel so public API can rewrite to /cover without loading MEDIUMTEXT bytes.
+_HAS_STORED_COVER = "__stored_cover__"
 
 
 class BlogRepository:
@@ -50,14 +53,41 @@ class SqlBlogRepository(BlogRepository):
         published_only: bool = False,
         include_body: bool = True,
     ) -> list[BlogPostRecord]:
-        statement = select(BlogPostModel).order_by(BlogPostModel.created_at.desc())
+        if include_body:
+            statement = select(BlogPostModel).order_by(BlogPostModel.created_at.desc())
+            if published_only:
+                statement = statement.where(BlogPostModel.published.is_(True))
+            rows = self._session.scalars(statement).all()
+            return [self._to_record(row, include_body=True) for row in rows]
+
+        # Public cards: skip body/cover blobs; only detect whether a cover exists.
+        has_cover = case(
+            (
+                (BlogPostModel.cover_image.is_not(None)) & (BlogPostModel.cover_image != ""),
+                literal(True),
+            ),
+            else_=literal(False),
+        ).label("has_cover")
+        statement = (
+            select(BlogPostModel, has_cover)
+            .options(
+                defer(BlogPostModel.body_html),
+                defer(BlogPostModel.cover_image),
+            )
+            .order_by(BlogPostModel.created_at.desc())
+        )
         if published_only:
             statement = statement.where(BlogPostModel.published.is_(True))
-        if not include_body:
-            # Public grids only need cards; skip multi-MB HTML payloads.
-            statement = statement.options(defer(BlogPostModel.body_html))
-        rows = self._session.scalars(statement).all()
-        return [self._to_record(row, include_body=include_body) for row in rows]
+        records: list[BlogPostRecord] = []
+        for row, cover_present in self._session.execute(statement).all():
+            records.append(
+                self._to_record(
+                    row,
+                    include_body=False,
+                    cover_image=_HAS_STORED_COVER if cover_present else "",
+                ),
+            )
+        return records
 
     def get_by_id(self, post_id: str) -> BlogPostRecord | None:
         row = self._session.get(BlogPostModel, post_id)
@@ -117,11 +147,13 @@ class SqlBlogRepository(BlogRepository):
         self._session.delete(row)
         self._session.commit()
 
-    def _to_record(self, row: BlogPostModel, *, include_body: bool = True) -> BlogPostRecord:
-        cover = row.cover_image or ""
-        # Data-URL covers can be several MB; keep them off list payloads.
-        if not include_body and cover.startswith("data:"):
-            cover = ""
+    def _to_record(
+        self,
+        row: BlogPostModel,
+        *,
+        include_body: bool = True,
+        cover_image: str | None = None,
+    ) -> BlogPostRecord:
         return BlogPostRecord(
             id=row.id,
             slug=row.slug,
@@ -130,7 +162,7 @@ class SqlBlogRepository(BlogRepository):
             keywords=row.keywords or "",
             description=row.description or "",
             body_html=(row.body_html or "") if include_body else "",
-            cover_image=cover,
+            cover_image=(row.cover_image or "") if cover_image is None else cover_image,
             cover_alt=getattr(row, "cover_alt", None) or "",
             category=getattr(row, "category", None) or "",
             author=getattr(row, "author", None) or "",
