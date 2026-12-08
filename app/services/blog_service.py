@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from app.domain.blog import BlogPostNotFound, BlogPostRecord, DuplicateBlogSlug
 from app.repositories.blog_repository import BlogRepository
+from app.services.blog_cover_storage import materialize_cover
 
 _SLUG_SAFE = re.compile(r"[^a-z0-9]+")
 _DEFAULT_AUTHOR = "Tu Comité"
@@ -78,15 +79,16 @@ class BlogService:
         now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
         cleaned_title = title.strip()[:200]
         resolved = self._unique_slug((slug or "").strip() or suggest_slug_from_title(cleaned_title))
+        post_id = str(uuid4())
         post = BlogPostRecord(
-            id=str(uuid4()),
+            id=post_id,
             slug=resolved,
             title=cleaned_title,
             seo_title=(seo_title.strip() or cleaned_title)[:200],
             keywords=keywords.strip()[:300],
             description=(description.strip() or cleaned_title)[:500],
             body_html=body_html.strip(),
-            cover_image=cover_image.strip(),
+            cover_image=materialize_cover(post_id, cover_image.strip(), slug=resolved),
             cover_alt=(cover_alt.strip() or cleaned_title)[:200],
             category=category.strip()[:80],
             author=(author.strip() or _DEFAULT_AUTHOR)[:120],
@@ -128,7 +130,7 @@ class BlogService:
             keywords=keywords.strip()[:300],
             description=(description.strip() or cleaned_title)[:500],
             body_html=body_html.strip(),
-            cover_image=cover_image.strip(),
+            cover_image=materialize_cover(current.id, cover_image.strip(), slug=resolved),
             cover_alt=(cover_alt.strip() or cleaned_title)[:200],
             category=category.strip()[:80],
             author=(author.strip() or _DEFAULT_AUTHOR)[:120],
@@ -137,6 +139,32 @@ class BlogService:
             updated_at=now,
         )
         return self._repository.save(post)
+
+    def migrate_cover_if_needed(self, post: BlogPostRecord) -> BlogPostRecord:
+        """Rewrite legacy data-URL covers to a static media URL once."""
+        cover = (post.cover_image or "").strip()
+        if not cover.startswith("data:"):
+            return post
+        materialized = materialize_cover(post.id, cover, slug=post.slug)
+        if not materialized or materialized == cover:
+            return post
+        updated = BlogPostRecord(
+            id=post.id,
+            slug=post.slug,
+            title=post.title,
+            seo_title=post.seo_title,
+            keywords=post.keywords,
+            description=post.description,
+            body_html=post.body_html,
+            cover_image=materialized,
+            cover_alt=post.cover_alt,
+            category=post.category,
+            author=post.author,
+            published=post.published,
+            created_at=post.created_at,
+            updated_at=post.updated_at,
+        )
+        return self._repository.save(updated)
 
     def delete_post(self, post_id: str) -> None:
         """Remove one blog article."""

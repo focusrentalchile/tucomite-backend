@@ -2,12 +2,14 @@
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.database import init_database
 from app.core.logging import configure_logging
+from app.services.blog_cover_storage import blog_cover_dir
 
 
 def create_app() -> FastAPI:
@@ -32,6 +34,12 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     application.include_router(api_router, prefix=settings.api_v1_prefix)
+    # Fast static covers (admin upload stays dynamic; files land here on save).
+    application.mount(
+        "/media/blog-covers",
+        StaticFiles(directory=str(blog_cover_dir())),
+        name="blog-covers",
+    )
     return application
 
 

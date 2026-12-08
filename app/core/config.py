@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     smtp_use_tls: bool = True
     public_site_url: str = "https://tucomite.cl"
     api_public_url: str = "https://api.tucomite.cl"
+    # Absolute path for blog cover files; empty uses backend/storage/blog-covers.
+    blog_cover_dir: str = ""
     contact_notify_emails: str = (
         "ricardo@tucomite.cl,hola@tucomite.cl,javier@tucomite.cl"
     )

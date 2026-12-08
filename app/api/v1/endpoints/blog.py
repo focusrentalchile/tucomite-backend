@@ -2,34 +2,34 @@
 
 from __future__ import annotations
 
-import base64
-import binascii
-
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 
 from app.api.deps import get_blog_service, require_super_admin
 from app.core.config import settings
 from app.domain.blog import BlogPostNotFound, BlogPostRecord, DuplicateBlogSlug
 from app.schemas.blog import BlogPostListResponse, BlogPostPayload, BlogPostResponse
+from app.services.blog_cover_storage import (
+    cover_endpoint_url,
+    ensure_cover_file,
+    find_cover_file,
+)
 from app.services.blog_service import BlogService
 
 router = APIRouter(prefix="/blog", tags=["blog"])
 
 
-def _public_cover_url(slug: str) -> str:
-    base = settings.api_public_url.rstrip("/")
-    prefix = settings.api_v1_prefix.rstrip("/")
-    return f"{base}{prefix}/blog/{slug}/cover"
+def _public_cover_value(post: BlogPostRecord) -> str:
+    cover = (post.cover_image or "").strip()
+    if cover.startswith("http://") or cover.startswith("https://"):
+        return cover
+    if cover.startswith("data:") or cover == "__stored_cover__" or find_cover_file(post.id):
+        return cover_endpoint_url(post.slug)
+    return cover
 
 
 def _response(post: BlogPostRecord, *, public_cover: bool = False) -> BlogPostResponse:
-    cover = post.cover_image or ""
-    if public_cover and cover and (
-        cover.startswith("data:") or cover == "__stored_cover__"
-    ):
-        # Keep JSON small: browsers load the real image from /cover.
-        cover = _public_cover_url(post.slug)
+    cover = _public_cover_value(post) if public_cover else (post.cover_image or "")
     return BlogPostResponse(
         id=post.id,
         slug=post.slug,
@@ -46,18 +46,6 @@ def _response(post: BlogPostRecord, *, public_cover: bool = False) -> BlogPostRe
         created_at=post.created_at,
         updated_at=post.updated_at,
     )
-
-
-def _decode_data_url(cover: str) -> tuple[bytes, str]:
-    header, _, payload = cover.partition(",")
-    if not payload:
-        raise ValueError("empty data url")
-    mime = "image/jpeg"
-    if header.startswith("data:") and ";" in header:
-        mime = header[5:].split(";", 1)[0] or mime
-    if ";base64" in header:
-        return base64.b64decode(payload, validate=False), mime
-    return payload.encode("utf-8"), mime
 
 
 @router.get("", response_model=BlogPostListResponse)
@@ -81,29 +69,34 @@ def get_public_cover(
     slug: str,
     service: BlogService = Depends(get_blog_service),
 ) -> Response:
-    """Serve the article cover without embedding it in the JSON payload."""
+    """Serve the article cover from disk (migrating legacy data-URLs once)."""
     try:
         post = service.get_by_slug(slug, published_only=True)
     except BlogPostNotFound as error:
         raise HTTPException(status_code=404, detail="Blog cover not found.") from error
 
-    cover = (post.cover_image or "").strip()
-    if not cover:
-        raise HTTPException(status_code=404, detail="Blog cover not found.")
+    existing = find_cover_file(post.id)
+    if existing is None:
+        post = service.migrate_cover_if_needed(post)
+        existing = ensure_cover_file(post.id, post.cover_image, slug=post.slug)
 
+    if existing is not None and existing.is_file():
+        mime = {
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".png": "image/png",
+            ".webp": "image/webp",
+            ".gif": "image/gif",
+        }.get(existing.suffix.lower(), "image/jpeg")
+        return FileResponse(
+            path=existing,
+            media_type=mime,
+            headers={"Cache-Control": "public, max-age=604800, immutable"},
+        )
+
+    cover = (post.cover_image or "").strip()
     if cover.startswith("http://") or cover.startswith("https://"):
         return RedirectResponse(url=cover, status_code=302)
-
-    if cover.startswith("data:"):
-        try:
-            content, mime = _decode_data_url(cover)
-        except (ValueError, binascii.Error) as error:
-            raise HTTPException(status_code=404, detail="Blog cover not found.") from error
-        return Response(
-            content=content,
-            media_type=mime,
-            headers={"Cache-Control": "public, max-age=86400"},
-        )
 
     raise HTTPException(status_code=404, detail="Blog cover not found.")
 
@@ -115,7 +108,9 @@ def get_public_post(
 ) -> BlogPostResponse:
     """Return one published post by slug."""
     try:
-        return _response(service.get_by_slug(slug, published_only=True), public_cover=True)
+        post = service.get_by_slug(slug, published_only=True)
+        post = service.migrate_cover_if_needed(post)
+        return _response(post, public_cover=True)
     except BlogPostNotFound as error:
         raise HTTPException(status_code=404, detail="Blog post not found.") from error
 
