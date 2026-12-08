@@ -31,8 +31,9 @@ def _response(post: BlogPostRecord) -> BlogPostResponse:
 
 @router.get("", response_model=BlogPostListResponse)
 def list_public_posts(service: BlogService = Depends(get_blog_service)) -> BlogPostListResponse:
-    """Return published posts for the public site."""
-    return BlogPostListResponse(items=[_response(item) for item in service.list_posts(published_only=True)])
+    """Return published posts for the public site (card fields only)."""
+    posts = service.list_posts(published_only=True, include_body=False)
+    return BlogPostListResponse(items=[_response(item) for item in posts])
 
 
 @router.get("/manage", response_model=BlogPostListResponse)

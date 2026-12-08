@@ -40,7 +40,7 @@ def sitemap_xml(service: BlogService = Depends(get_blog_service)) -> Response:
         _url_entry(f"{origin}{path}", changefreq, priority) for path, changefreq, priority in _STATIC_PAGES
     ]
 
-    for post in service.list_posts(published_only=True):
+    for post in service.list_posts(published_only=True, include_body=False):
         lastmod = (post.updated_at or post.created_at or "")[:10] or None
         entries.append(_url_entry(f"{origin}/blog/{post.slug}", "weekly", "0.7", lastmod))
 

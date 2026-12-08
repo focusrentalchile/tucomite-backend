@@ -33,9 +33,17 @@ class BlogService:
     def __init__(self, repository: BlogRepository) -> None:
         self._repository = repository
 
-    def list_posts(self, *, published_only: bool = False) -> list[BlogPostRecord]:
+    def list_posts(
+        self,
+        *,
+        published_only: bool = False,
+        include_body: bool = True,
+    ) -> list[BlogPostRecord]:
         """Return posts, optionally only those marked published."""
-        return self._repository.list_posts(published_only=published_only)
+        return self._repository.list_posts(
+            published_only=published_only,
+            include_body=include_body,
+        )
 
     def get_post(self, post_id: str) -> BlogPostRecord:
         """Return one post by id."""

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.domain.blog import BlogPostRecord
 from app.models.blog import BlogPostModel
@@ -14,7 +14,12 @@ from app.models.blog import BlogPostModel
 class BlogRepository:
     """Stores and loads blog posts."""
 
-    def list_posts(self, *, published_only: bool = False) -> list[BlogPostRecord]:
+    def list_posts(
+        self,
+        *,
+        published_only: bool = False,
+        include_body: bool = True,
+    ) -> list[BlogPostRecord]:
         raise NotImplementedError
 
     def get_by_id(self, post_id: str) -> BlogPostRecord | None:
@@ -39,12 +44,20 @@ class SqlBlogRepository(BlogRepository):
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def list_posts(self, *, published_only: bool = False) -> list[BlogPostRecord]:
+    def list_posts(
+        self,
+        *,
+        published_only: bool = False,
+        include_body: bool = True,
+    ) -> list[BlogPostRecord]:
         statement = select(BlogPostModel).order_by(BlogPostModel.created_at.desc())
         if published_only:
             statement = statement.where(BlogPostModel.published.is_(True))
+        if not include_body:
+            # Public grids only need cards; skip multi-MB HTML payloads.
+            statement = statement.options(defer(BlogPostModel.body_html))
         rows = self._session.scalars(statement).all()
-        return [self._to_record(row) for row in rows]
+        return [self._to_record(row, include_body=include_body) for row in rows]
 
     def get_by_id(self, post_id: str) -> BlogPostRecord | None:
         row = self._session.get(BlogPostModel, post_id)
@@ -104,7 +117,11 @@ class SqlBlogRepository(BlogRepository):
         self._session.delete(row)
         self._session.commit()
 
-    def _to_record(self, row: BlogPostModel) -> BlogPostRecord:
+    def _to_record(self, row: BlogPostModel, *, include_body: bool = True) -> BlogPostRecord:
+        cover = row.cover_image or ""
+        # Data-URL covers can be several MB; keep them off list payloads.
+        if not include_body and cover.startswith("data:"):
+            cover = ""
         return BlogPostRecord(
             id=row.id,
             slug=row.slug,
@@ -112,8 +129,8 @@ class SqlBlogRepository(BlogRepository):
             seo_title=getattr(row, "seo_title", None) or "",
             keywords=row.keywords or "",
             description=row.description or "",
-            body_html=row.body_html or "",
-            cover_image=row.cover_image or "",
+            body_html=(row.body_html or "") if include_body else "",
+            cover_image=cover,
             cover_alt=getattr(row, "cover_alt", None) or "",
             category=getattr(row, "category", None) or "",
             author=getattr(row, "author", None) or "",

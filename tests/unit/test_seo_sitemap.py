@@ -7,7 +7,7 @@ from app.domain.blog import BlogPostRecord
 
 
 class _FakeBlogService:
-    def list_posts(self, published_only: bool = False) -> list[BlogPostRecord]:
+    def list_posts(self, published_only: bool = False, **_: object) -> list[BlogPostRecord]:
         assert published_only is True
         return [
             BlogPostRecord(

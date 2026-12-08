@@ -8,10 +8,35 @@ class InMemoryBlogRepository:
     def __init__(self) -> None:
         self.posts: list[BlogPostRecord] = []
 
-    def list_posts(self, *, published_only: bool = False) -> list[BlogPostRecord]:
+    def list_posts(
+        self,
+        *,
+        published_only: bool = False,
+        include_body: bool = True,
+    ) -> list[BlogPostRecord]:
         items = list(self.posts)
         if published_only:
             items = [item for item in items if item.published]
+        if not include_body:
+            return [
+                BlogPostRecord(
+                    id=item.id,
+                    slug=item.slug,
+                    title=item.title,
+                    seo_title=item.seo_title,
+                    keywords=item.keywords,
+                    description=item.description,
+                    body_html="",
+                    cover_image="" if item.cover_image.startswith("data:") else item.cover_image,
+                    cover_alt=item.cover_alt,
+                    category=item.category,
+                    author=item.author,
+                    published=item.published,
+                    created_at=item.created_at,
+                    updated_at=item.updated_at,
+                )
+                for item in items
+            ]
         return items
 
     def get_by_id(self, post_id: str) -> BlogPostRecord | None:
