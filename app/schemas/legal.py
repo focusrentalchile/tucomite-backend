@@ -70,6 +70,9 @@ class LegalCaseResponse(BaseModel):
     created_at: str
     attachments: list[LegalCaseAttachmentResponse] = Field(default_factory=list)
     messages: list[LegalCaseMessageResponse] = Field(default_factory=list)
+    has_unread: bool = False
+    last_activity_at: str | None = None
+    last_message_preview: str = ""
 
 
 class LegalCaseListResponse(BaseModel):

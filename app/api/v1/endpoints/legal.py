@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import Actor, get_db, require_permission
 from app.domain.legal import (
     LegalCaseAttachmentRecord,
+    LegalCaseInboxState,
     LegalCaseMessageRecord,
     LegalCaseNotFound,
     LegalCaseRecord,
@@ -55,6 +56,8 @@ def _case_response(
     case: LegalCaseRecord,
     attachments: list[LegalCaseAttachmentRecord],
     messages: list[LegalCaseMessageRecord] | None = None,
+    *,
+    inbox: LegalCaseInboxState | None = None,
 ) -> LegalCaseResponse:
     return LegalCaseResponse(
         id=case.id,
@@ -63,6 +66,9 @@ def _case_response(
         created_at=case.created_at,
         attachments=[_attachment(item) for item in attachments],
         messages=[_message(item) for item in (messages or [])],
+        has_unread=inbox.has_unread if inbox else False,
+        last_activity_at=inbox.last_activity_at if inbox else case.created_at,
+        last_message_preview=inbox.last_message_preview if inbox else "",
     )
 
 
@@ -181,7 +187,8 @@ def read_legal_cases(
 ) -> LegalCaseListResponse:
     """Counsel: every case across buildings. Building users: only their building."""
     service = _service(db)
-    if _actor_is_legal_counsel(actor):
+    viewer_is_legal = _actor_is_legal_counsel(actor)
+    if viewer_is_legal:
         cases = service.list_all_cases()
     else:
         if not actor.client_id:
@@ -190,9 +197,25 @@ def read_legal_cases(
     by_case: dict[str, list[LegalCaseAttachmentRecord]] = {case.id: [] for case in cases}
     for item in service.list_attachments_for_cases([case.id for case in cases]):
         by_case.setdefault(item.case_id, []).append(item)
-    return LegalCaseListResponse(
-        items=[_case_response(case, by_case.get(case.id, [])) for case in cases],
+    inbox = service.inbox_states_for(
+        cases,
+        user_id=actor.user_id,
+        viewer_is_legal=viewer_is_legal,
     )
+    items = [
+        _case_response(case, by_case.get(case.id, []), inbox=inbox.get(case.id))
+        for case in cases
+    ]
+    items.sort(
+        key=lambda item: (
+            0 if item.has_unread else 1,
+            -(
+                datetime.fromisoformat((item.last_activity_at or item.created_at).replace("Z", "+00:00"))
+                .timestamp()
+            ),
+        ),
+    )
+    return LegalCaseListResponse(items=items)
 
 
 @router.post("/legal-cases", response_model=LegalCaseResponse, status_code=201)
@@ -215,6 +238,7 @@ def create_legal_case(
         attachments=[item.model_dump() for item in body.attachments],
     )
     _notify_legal_counsel(db, case=case)
+    service.mark_case_seen(case.id, actor.user_id)
     stored = service.list_attachments_for_cases([case.id])
     return _case_response(case, stored)
 
@@ -257,7 +281,11 @@ def open_legal_case(
         raise HTTPException(status_code=422, detail="Building context is required.")
     service = _service(db)
     try:
-        case = service.open_case(case_id, client_id=scope)
+        case = service.open_case(
+            case_id,
+            client_id=scope,
+            viewer_user_id=actor.user_id,
+        )
         messages = service.list_messages(case_id, client_id=scope)
     except LegalCaseNotFound as error:
         raise HTTPException(status_code=404, detail="Legal case not found.") from error
@@ -315,6 +343,7 @@ def create_legal_case_message(
             audio_duration_ms=body.audio_duration_ms,
         )
         messages = service.list_messages(case_id, client_id=scope)
+        service.mark_case_seen(case.id, actor.user_id)
     except LegalCaseNotFound as error:
         raise HTTPException(status_code=404, detail="Legal case not found.") from error
     except ValueError as error:

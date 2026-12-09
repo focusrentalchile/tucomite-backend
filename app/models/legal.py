@@ -59,3 +59,17 @@ class LegalCaseMessageModel(Base):
     audio_url: Mapped[str | None] = mapped_column(MEDIUMTEXT().with_variant(Text(), "sqlite"), nullable=True)
     audio_duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class LegalCaseReadModel(Base):
+    """When one person last opened a legal case thread (drives inbox unread)."""
+
+    __tablename__ = "legal_case_reads"
+
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    case_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("legal_cases.id"),
+        primary_key=True,
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

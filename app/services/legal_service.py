@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from app.domain.legal import (
     LegalCaseAttachmentRecord,
+    LegalCaseInboxState,
     LegalCaseMessageRecord,
     LegalCaseNotFound,
     LegalCaseRecord,
@@ -12,6 +13,18 @@ from app.domain.legal import (
 from app.repositories.legal_repository import LegalRepository
 
 ATTACHMENT_KINDS = frozenset({"image", "video", "file"})
+
+
+def _parse_utc(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
 
 
 class LegalService:
@@ -36,6 +49,53 @@ class LegalService:
     def list_attachments_for_cases(self, case_ids: list[str]) -> list[LegalCaseAttachmentRecord]:
         """Return case-level attachments for the given cases."""
         return self._repository.list_attachments_for_cases(case_ids)
+
+    def inbox_states_for(
+        self,
+        cases: list[LegalCaseRecord],
+        *,
+        user_id: str,
+        viewer_is_legal: bool,
+    ) -> dict[str, LegalCaseInboxState]:
+        """Build unread/activity fields for the signed-in viewer."""
+        case_ids = [case.id for case in cases]
+        latest = self._repository.list_latest_messages(case_ids)
+        seen = self._repository.list_last_seen_at(user_id, case_ids)
+        out: dict[str, LegalCaseInboxState] = {}
+        for case in cases:
+            message = latest.get(case.id)
+            last_activity_at = message.created_at if message is not None else case.created_at
+            if message is None:
+                preview = ""
+            elif message.body.strip():
+                preview = message.body.strip()
+            elif message.audio_url:
+                preview = "Nota de voz"
+            else:
+                preview = ""
+            if viewer_is_legal:
+                from_other_side = message is None or not message.from_legal
+            else:
+                from_other_side = message is not None and message.from_legal
+            last_seen = seen.get(case.id)
+            if not from_other_side:
+                has_unread = False
+            elif last_seen is None:
+                has_unread = True
+            else:
+                activity = _parse_utc(last_activity_at)
+                seen_at = _parse_utc(last_seen)
+                has_unread = activity is not None and seen_at is not None and activity > seen_at
+            out[case.id] = LegalCaseInboxState(
+                has_unread=has_unread,
+                last_activity_at=last_activity_at,
+                last_message_preview=preview[:180],
+            )
+        return out
+
+    def mark_case_seen(self, case_id: str, user_id: str) -> str:
+        """Mark one case thread as read for the viewer."""
+        return self._repository.mark_case_seen(user_id, case_id)
 
     def list_messages(
         self,
@@ -99,9 +159,18 @@ class LegalService:
             )
         return updated
 
-    def open_case(self, case_id: str, *, client_id: str | None = None) -> LegalCaseRecord:
-        """Return one case (building-scoped unless counsel omits client_id)."""
-        return self._require_case(case_id, client_id)
+    def open_case(
+        self,
+        case_id: str,
+        *,
+        client_id: str | None = None,
+        viewer_user_id: str | None = None,
+    ) -> LegalCaseRecord:
+        """Return one case and mark it seen for the viewer when provided."""
+        current = self._require_case(case_id, client_id)
+        if viewer_user_id:
+            self._repository.mark_case_seen(viewer_user_id, current.id)
+        return current
 
     def add_message(
         self,

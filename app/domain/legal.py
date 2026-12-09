@@ -43,5 +43,14 @@ class LegalCaseRecord:
     created_by_user_id: str
 
 
+@dataclass(frozen=True)
+class LegalCaseInboxState:
+    """Inbox fields for one case relative to the signed-in viewer."""
+
+    has_unread: bool
+    last_activity_at: str
+    last_message_preview: str
+
+
 class LegalCaseNotFound(Exception):
     """Raised when a legal case id does not exist for the building."""

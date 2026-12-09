@@ -12,7 +12,12 @@ from app.domain.legal import (
     LegalCaseMessageRecord,
     LegalCaseRecord,
 )
-from app.models.legal import LegalCaseAttachmentModel, LegalCaseMessageModel, LegalCaseModel
+from app.models.legal import (
+    LegalCaseAttachmentModel,
+    LegalCaseMessageModel,
+    LegalCaseModel,
+    LegalCaseReadModel,
+)
 
 
 class LegalRepository(Protocol):
@@ -56,6 +61,15 @@ class LegalRepository(Protocol):
 
     def add_message(self, message: LegalCaseMessageRecord) -> LegalCaseMessageRecord:
         """Insert one message and its attachments on a case."""
+
+    def list_latest_messages(self, case_ids: list[str]) -> dict[str, LegalCaseMessageRecord]:
+        """Return the newest message per case id (without attachments)."""
+
+    def list_last_seen_at(self, user_id: str, case_ids: list[str]) -> dict[str, str]:
+        """Return ISO last-seen timestamps keyed by case id for one viewer."""
+
+    def mark_case_seen(self, user_id: str, case_id: str) -> str:
+        """Mark one case as seen now for the viewer. Returns the ISO timestamp."""
 
 
 class SqlLegalRepository:
@@ -115,6 +129,9 @@ class SqlLegalRepository:
         return self._case(row)
 
     def delete_case(self, case_id: str) -> None:
+        self._session.execute(
+            delete(LegalCaseReadModel).where(LegalCaseReadModel.case_id == case_id),
+        )
         self._session.execute(
             delete(LegalCaseAttachmentModel).where(LegalCaseAttachmentModel.case_id == case_id),
         )
@@ -212,6 +229,50 @@ class SqlLegalRepository:
             )
         self._session.flush()
         return message
+
+    def list_latest_messages(self, case_ids: list[str]) -> dict[str, LegalCaseMessageRecord]:
+        if not case_ids:
+            return {}
+        rows = self._session.execute(
+            select(LegalCaseMessageModel)
+            .where(LegalCaseMessageModel.case_id.in_(case_ids))
+            .order_by(LegalCaseMessageModel.created_at.desc()),
+        ).scalars().all()
+        latest: dict[str, LegalCaseMessageRecord] = {}
+        for row in rows:
+            if row.case_id in latest:
+                continue
+            latest[row.case_id] = self._message(row)
+        return latest
+
+    def list_last_seen_at(self, user_id: str, case_ids: list[str]) -> dict[str, str]:
+        if not case_ids:
+            return {}
+        rows = self._session.execute(
+            select(LegalCaseReadModel).where(
+                LegalCaseReadModel.user_id == user_id,
+                LegalCaseReadModel.case_id.in_(case_ids),
+            ),
+        ).scalars().all()
+        out: dict[str, str] = {}
+        for row in rows:
+            seen = row.last_seen_at
+            if seen.tzinfo is None:
+                seen = seen.replace(tzinfo=timezone.utc)
+            out[row.case_id] = seen.isoformat().replace("+00:00", "Z")
+        return out
+
+    def mark_case_seen(self, user_id: str, case_id: str) -> str:
+        now = datetime.now(timezone.utc)
+        row = self._session.get(LegalCaseReadModel, (user_id, case_id))
+        if row is None:
+            self._session.add(
+                LegalCaseReadModel(user_id=user_id, case_id=case_id, last_seen_at=now),
+            )
+        else:
+            row.last_seen_at = now
+        self._session.flush()
+        return now.isoformat().replace("+00:00", "Z")
 
     def _case(self, row: LegalCaseModel) -> LegalCaseRecord:
         created = row.created_at
