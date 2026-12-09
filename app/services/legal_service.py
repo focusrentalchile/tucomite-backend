@@ -99,13 +99,17 @@ class LegalService:
         body: str,
         from_legal: bool,
         attachments: list[dict[str, str]] | None = None,
+        audio_url: str | None = None,
+        audio_duration_ms: int | None = None,
     ) -> tuple[LegalCaseRecord, LegalCaseMessageRecord]:
-        """Post a message (with optional files) on a legal case thread."""
+        """Post a message (with optional files or voice note) on a legal case thread."""
         current = self._require_case(case_id, client_id)
         cleaned = body.strip()
         files = self._normalize_attachments(current.id, attachments, message_id=None)
-        if not cleaned and not files:
-            raise ValueError("Message body or attachments are required.")
+        audio = (audio_url or "").strip() or None
+        duration = audio_duration_ms if audio and audio_duration_ms and audio_duration_ms > 0 else None
+        if not cleaned and not files and not audio:
+            raise ValueError("Message body, attachments, or voice note are required.")
         message_id = str(uuid4())
         message_attachments = tuple(
             LegalCaseAttachmentRecord(
@@ -128,6 +132,8 @@ class LegalService:
                 from_legal=from_legal,
                 created_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
                 attachments=message_attachments,
+                audio_url=audio,
+                audio_duration_ms=duration,
             ),
         )
         return current, message

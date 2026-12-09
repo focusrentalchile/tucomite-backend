@@ -174,6 +174,8 @@ class SqlLegalRepository:
                 author_name=message.author_name,
                 body=message.body,
                 from_legal=message.from_legal,
+                audio_url=message.audio_url,
+                audio_duration_ms=message.audio_duration_ms,
                 created_at=created,
             ),
         )
@@ -231,4 +233,6 @@ class SqlLegalRepository:
             from_legal=bool(row.from_legal),
             created_at=created.isoformat().replace("+00:00", "Z"),
             attachments=attachments,
+            audio_url=getattr(row, "audio_url", None),
+            audio_duration_ms=getattr(row, "audio_duration_ms", None),
         )

@@ -2,7 +2,8 @@
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy.dialects.mysql import MEDIUMTEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -55,4 +56,6 @@ class LegalCaseMessageModel(Base):
     author_name: Mapped[str] = mapped_column(String(160), nullable=False, default="")
     body: Mapped[str] = mapped_column(Text, nullable=False)
     from_legal: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    audio_url: Mapped[str | None] = mapped_column(MEDIUMTEXT().with_variant(Text(), "sqlite"), nullable=True)
+    audio_duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

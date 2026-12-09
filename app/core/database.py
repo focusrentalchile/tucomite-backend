@@ -478,6 +478,21 @@ def init_database() -> None:
                         "ON `legal_case_attachments` (`message_id`)"
                     ),
                 )
+            has_legal_message_audio = connection.execute(
+                text(
+                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                    "WHERE TABLE_SCHEMA = DATABASE() "
+                    "AND TABLE_NAME = 'legal_case_messages' AND COLUMN_NAME = 'audio_url'"
+                ),
+            ).scalar()
+            if not has_legal_message_audio:
+                connection.execute(
+                    text(
+                        "ALTER TABLE `legal_case_messages` "
+                        "ADD COLUMN `audio_url` MEDIUMTEXT NULL, "
+                        "ADD COLUMN `audio_duration_ms` INT NULL"
+                    ),
+                )
         topics_exist = connection.execute(
             text(
                 "SELECT COUNT(*) FROM information_schema.TABLES "

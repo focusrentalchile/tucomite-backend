@@ -119,6 +119,28 @@ def test_client_and_legal_can_exchange_messages_with_attachments() -> None:
     assert thread[0].attachments[0].message_id == client_message.id
 
 
+def test_message_can_be_voice_only() -> None:
+    service = LegalService(_MemoryLegalRepository())
+    created = service.create_case(
+        client_id="c1",
+        created_by_user_id="u1",
+        title="Consulta",
+        description="Hola",
+    )
+    _, message = service.add_message(
+        created.id,
+        client_id="c1",
+        author_user_id="u1",
+        author_name="Cliente",
+        body="",
+        from_legal=False,
+        audio_url="data:audio/webm;base64,xx",
+        audio_duration_ms=1200,
+    )
+    assert message.audio_url is not None
+    assert message.audio_duration_ms == 1200
+
+
 def test_message_requires_body_or_attachments() -> None:
     service = LegalService(_MemoryLegalRepository())
     created = service.create_case(

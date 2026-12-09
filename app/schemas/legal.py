@@ -34,6 +34,8 @@ class CreateLegalCaseMessageRequest(BaseModel):
 
     body: str = ""
     attachments: list[LegalCaseAttachmentPayload] = Field(default_factory=list)
+    audio_url: str | None = Field(default=None, max_length=12_000_000)
+    audio_duration_ms: int | None = Field(default=None, ge=1, le=300_000)
 
 
 class LegalCaseAttachmentResponse(BaseModel):
@@ -55,6 +57,8 @@ class LegalCaseMessageResponse(BaseModel):
     from_legal: bool
     created_at: str
     attachments: list[LegalCaseAttachmentResponse] = Field(default_factory=list)
+    audio_url: str | None = None
+    audio_duration_ms: int | None = None
 
 
 class LegalCaseResponse(BaseModel):

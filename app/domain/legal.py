@@ -27,6 +27,8 @@ class LegalCaseMessageRecord:
     from_legal: bool
     created_at: str
     attachments: tuple[LegalCaseAttachmentRecord, ...] = ()
+    audio_url: str | None = None
+    audio_duration_ms: int | None = None
 
 
 @dataclass(frozen=True)

@@ -45,6 +45,8 @@ def _message(item: LegalCaseMessageRecord) -> LegalCaseMessageResponse:
         from_legal=item.from_legal,
         created_at=item.created_at,
         attachments=[_attachment(file) for file in item.attachments],
+        audio_url=item.audio_url,
+        audio_duration_ms=item.audio_duration_ms,
     )
 
 
@@ -280,6 +282,8 @@ def create_legal_case_message(
             body=body.body,
             from_legal=from_legal,
             attachments=[item.model_dump() for item in body.attachments],
+            audio_url=body.audio_url,
+            audio_duration_ms=body.audio_duration_ms,
         )
         messages = service.list_messages(case_id, client_id=actor.client_id)
     except LegalCaseNotFound as error:
