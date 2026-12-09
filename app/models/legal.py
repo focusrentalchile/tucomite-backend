@@ -22,7 +22,7 @@ class LegalCaseModel(Base):
 
 
 class LegalCaseAttachmentModel(Base):
-    """Attachment on a legal case."""
+    """Attachment on a legal case or on one thread message."""
 
     __tablename__ = "legal_case_attachments"
 
@@ -33,6 +33,7 @@ class LegalCaseAttachmentModel(Base):
         nullable=False,
         index=True,
     )
+    message_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     url: Mapped[str] = mapped_column(Text, nullable=False)

@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 
 class LegalCaseAttachmentPayload(BaseModel):
-    """Attachment uploaded with a legal case."""
+    """Attachment uploaded with a legal case or message."""
 
     kind: Literal["image", "video", "file"] = "file"
     name: str = Field(min_length=1, max_length=255)
@@ -30,13 +30,14 @@ class UpdateLegalCaseRequest(BaseModel):
 
 
 class CreateLegalCaseMessageRequest(BaseModel):
-    """Body to post a message on a legal case."""
+    """Body to post a message on a legal case thread."""
 
-    body: str = Field(min_length=1)
+    body: str = ""
+    attachments: list[LegalCaseAttachmentPayload] = Field(default_factory=list)
 
 
 class LegalCaseAttachmentResponse(BaseModel):
-    """One attachment on a legal case."""
+    """One attachment on a legal case or message."""
 
     id: str
     kind: Literal["image", "video", "file"]
@@ -53,6 +54,7 @@ class LegalCaseMessageResponse(BaseModel):
     body: str
     from_legal: bool
     created_at: str
+    attachments: list[LegalCaseAttachmentResponse] = Field(default_factory=list)
 
 
 class LegalCaseResponse(BaseModel):

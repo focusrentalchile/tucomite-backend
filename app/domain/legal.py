@@ -5,13 +5,14 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class LegalCaseAttachmentRecord:
-    """One file attached to a legal case."""
+    """One file attached to a legal case or to a message in its thread."""
 
     id: str
     case_id: str
     kind: str
     name: str
     url: str
+    message_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,7 @@ class LegalCaseMessageRecord:
     body: str
     from_legal: bool
     created_at: str
+    attachments: tuple[LegalCaseAttachmentRecord, ...] = ()
 
 
 @dataclass(frozen=True)

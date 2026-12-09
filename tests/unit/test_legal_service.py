@@ -37,7 +37,9 @@ class _MemoryLegalRepository:
     def list_attachments_for_cases(self, case_ids: list[str]) -> list[LegalCaseAttachmentRecord]:
         rows: list[LegalCaseAttachmentRecord] = []
         for case_id in case_ids:
-            rows.extend(self.attachments.get(case_id, []))
+            rows.extend(
+                item for item in self.attachments.get(case_id, []) if item.message_id is None
+            )
         return rows
 
     def replace_attachments(
@@ -45,13 +47,16 @@ class _MemoryLegalRepository:
         case_id: str,
         attachments: list[LegalCaseAttachmentRecord],
     ) -> None:
-        self.attachments[case_id] = attachments
+        kept = [item for item in self.attachments.get(case_id, []) if item.message_id is not None]
+        self.attachments[case_id] = kept + attachments
 
     def list_messages(self, case_id: str) -> list[LegalCaseMessageRecord]:
         return list(self.messages.get(case_id, []))
 
     def add_message(self, message: LegalCaseMessageRecord) -> LegalCaseMessageRecord:
         self.messages.setdefault(message.case_id, []).append(message)
+        if message.attachments:
+            self.attachments.setdefault(message.case_id, []).extend(message.attachments)
         return message
 
 
@@ -76,6 +81,65 @@ def test_create_open_and_message_without_status() -> None:
     )
     assert case.id == created.id
     assert message.body == "Estamos revisando."
+
+
+def test_client_and_legal_can_exchange_messages_with_attachments() -> None:
+    service = LegalService(_MemoryLegalRepository())
+    created = service.create_case(
+        client_id="c1",
+        created_by_user_id="u1",
+        title="Consulta gratuita",
+        description="ruidos molestos",
+    )
+    _, client_message = service.add_message(
+        created.id,
+        client_id="c1",
+        author_user_id="u1",
+        author_name="Cliente",
+        body="Adjunto el audio",
+        from_legal=False,
+        attachments=[{"kind": "file", "name": "audio.mp3", "url": "data:audio/mpeg;base64,xx"}],
+    )
+    assert client_message.from_legal is False
+    assert len(client_message.attachments) == 1
+    assert client_message.attachments[0].name == "audio.mp3"
+
+    _, legal_message = service.add_message(
+        created.id,
+        client_id="c1",
+        author_user_id="legal-1",
+        author_name="Legal",
+        body="Recibido, revisamos el caso.",
+        from_legal=True,
+        attachments=[{"kind": "file", "name": "respuesta.pdf", "url": "data:application/pdf;base64,yy"}],
+    )
+    assert legal_message.from_legal is True
+    thread = service.list_messages(created.id, client_id="c1")
+    assert len(thread) == 2
+    assert thread[0].attachments[0].message_id == client_message.id
+
+
+def test_message_requires_body_or_attachments() -> None:
+    service = LegalService(_MemoryLegalRepository())
+    created = service.create_case(
+        client_id="c1",
+        created_by_user_id="u1",
+        title="Caso",
+        description="Detalle",
+    )
+    try:
+        service.add_message(
+            created.id,
+            client_id="c1",
+            author_user_id="u1",
+            author_name="Cliente",
+            body="   ",
+            from_legal=False,
+            attachments=[],
+        )
+        raise AssertionError("expected ValueError")
+    except ValueError:
+        pass
 
 
 def test_update_and_delete_require_same_building() -> None:

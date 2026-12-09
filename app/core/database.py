@@ -458,6 +458,26 @@ def init_database() -> None:
                 if has_legal_status_index:
                     connection.execute(text("DROP INDEX `ix_legal_cases_status` ON `legal_cases`"))
                 connection.execute(text("ALTER TABLE `legal_cases` DROP COLUMN `status`"))
+            has_attachment_message_id = connection.execute(
+                text(
+                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                    "WHERE TABLE_SCHEMA = DATABASE() "
+                    "AND TABLE_NAME = 'legal_case_attachments' AND COLUMN_NAME = 'message_id'"
+                ),
+            ).scalar()
+            if not has_attachment_message_id:
+                connection.execute(
+                    text(
+                        "ALTER TABLE `legal_case_attachments` "
+                        "ADD COLUMN `message_id` VARCHAR(36) NULL"
+                    ),
+                )
+                connection.execute(
+                    text(
+                        "CREATE INDEX `ix_legal_case_attachments_message_id` "
+                        "ON `legal_case_attachments` (`message_id`)"
+                    ),
+                )
         topics_exist = connection.execute(
             text(
                 "SELECT COUNT(*) FROM information_schema.TABLES "

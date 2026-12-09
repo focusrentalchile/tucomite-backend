@@ -34,20 +34,20 @@ class LegalRepository(Protocol):
         """Delete one case and its attachments and messages."""
 
     def list_attachments_for_cases(self, case_ids: list[str]) -> list[LegalCaseAttachmentRecord]:
-        """Return every attachment for the given cases."""
+        """Return case-level attachments (not message attachments) for the given cases."""
 
     def replace_attachments(
         self,
         case_id: str,
         attachments: list[LegalCaseAttachmentRecord],
     ) -> None:
-        """Replace every attachment for one case."""
+        """Replace every case-level attachment for one case."""
 
     def list_messages(self, case_id: str) -> list[LegalCaseMessageRecord]:
-        """Return messages for one case, oldest first."""
+        """Return messages for one case, oldest first, with their attachments."""
 
     def add_message(self, message: LegalCaseMessageRecord) -> LegalCaseMessageRecord:
-        """Insert one message on a case."""
+        """Insert one message and its attachments on a case."""
 
 
 class SqlLegalRepository:
@@ -96,10 +96,10 @@ class SqlLegalRepository:
 
     def delete_case(self, case_id: str) -> None:
         self._session.execute(
-            delete(LegalCaseMessageModel).where(LegalCaseMessageModel.case_id == case_id),
+            delete(LegalCaseAttachmentModel).where(LegalCaseAttachmentModel.case_id == case_id),
         )
         self._session.execute(
-            delete(LegalCaseAttachmentModel).where(LegalCaseAttachmentModel.case_id == case_id),
+            delete(LegalCaseMessageModel).where(LegalCaseMessageModel.case_id == case_id),
         )
         row = self._session.get(LegalCaseModel, case_id)
         if row is not None:
@@ -110,18 +110,12 @@ class SqlLegalRepository:
         if not case_ids:
             return []
         rows = self._session.execute(
-            select(LegalCaseAttachmentModel).where(LegalCaseAttachmentModel.case_id.in_(case_ids)),
+            select(LegalCaseAttachmentModel).where(
+                LegalCaseAttachmentModel.case_id.in_(case_ids),
+                LegalCaseAttachmentModel.message_id.is_(None),
+            ),
         ).scalars().all()
-        return [
-            LegalCaseAttachmentRecord(
-                id=row.id,
-                case_id=row.case_id,
-                kind=row.kind,
-                name=row.name,
-                url=row.url,
-            )
-            for row in rows
-        ]
+        return [self._attachment(row) for row in rows]
 
     def replace_attachments(
         self,
@@ -129,13 +123,17 @@ class SqlLegalRepository:
         attachments: list[LegalCaseAttachmentRecord],
     ) -> None:
         self._session.execute(
-            delete(LegalCaseAttachmentModel).where(LegalCaseAttachmentModel.case_id == case_id),
+            delete(LegalCaseAttachmentModel).where(
+                LegalCaseAttachmentModel.case_id == case_id,
+                LegalCaseAttachmentModel.message_id.is_(None),
+            ),
         )
         for item in attachments:
             self._session.add(
                 LegalCaseAttachmentModel(
                     id=item.id or str(uuid4()),
                     case_id=case_id,
+                    message_id=None,
                     kind=item.kind,
                     name=item.name,
                     url=item.url,
@@ -149,7 +147,22 @@ class SqlLegalRepository:
             .where(LegalCaseMessageModel.case_id == case_id)
             .order_by(LegalCaseMessageModel.created_at.asc()),
         ).scalars().all()
-        return [self._message(row) for row in rows]
+        if not rows:
+            return []
+        message_ids = [row.id for row in rows]
+        attachment_rows = self._session.execute(
+            select(LegalCaseAttachmentModel).where(
+                LegalCaseAttachmentModel.message_id.in_(message_ids),
+            ),
+        ).scalars().all()
+        by_message: dict[str, list[LegalCaseAttachmentRecord]] = {message_id: [] for message_id in message_ids}
+        for row in attachment_rows:
+            if row.message_id:
+                by_message.setdefault(row.message_id, []).append(self._attachment(row))
+        return [
+            self._message(row, tuple(by_message.get(row.id, [])))
+            for row in rows
+        ]
 
     def add_message(self, message: LegalCaseMessageRecord) -> LegalCaseMessageRecord:
         created = datetime.fromisoformat(message.created_at.replace("Z", "+00:00"))
@@ -164,6 +177,17 @@ class SqlLegalRepository:
                 created_at=created,
             ),
         )
+        for item in message.attachments:
+            self._session.add(
+                LegalCaseAttachmentModel(
+                    id=item.id or str(uuid4()),
+                    case_id=message.case_id,
+                    message_id=message.id,
+                    kind=item.kind,
+                    name=item.name,
+                    url=item.url,
+                ),
+            )
         self._session.flush()
         return message
 
@@ -180,7 +204,21 @@ class SqlLegalRepository:
             created_by_user_id=row.created_by_user_id,
         )
 
-    def _message(self, row: LegalCaseMessageModel) -> LegalCaseMessageRecord:
+    def _attachment(self, row: LegalCaseAttachmentModel) -> LegalCaseAttachmentRecord:
+        return LegalCaseAttachmentRecord(
+            id=row.id,
+            case_id=row.case_id,
+            kind=row.kind,
+            name=row.name,
+            url=row.url,
+            message_id=row.message_id,
+        )
+
+    def _message(
+        self,
+        row: LegalCaseMessageModel,
+        attachments: tuple[LegalCaseAttachmentRecord, ...] = (),
+    ) -> LegalCaseMessageRecord:
         created = row.created_at
         if created.tzinfo is None:
             created = created.replace(tzinfo=timezone.utc)
@@ -192,4 +230,5 @@ class SqlLegalRepository:
             body=row.body,
             from_legal=bool(row.from_legal),
             created_at=created.isoformat().replace("+00:00", "Z"),
+            attachments=attachments,
         )

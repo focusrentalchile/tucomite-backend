@@ -25,7 +25,7 @@ class LegalService:
         return self._repository.list_cases(client_id)
 
     def list_attachments_for_cases(self, case_ids: list[str]) -> list[LegalCaseAttachmentRecord]:
-        """Return attachments for the given cases."""
+        """Return case-level attachments for the given cases."""
         return self._repository.list_attachments_for_cases(case_ids)
 
     def list_messages(self, case_id: str, *, client_id: str) -> list[LegalCaseMessageRecord]:
@@ -86,7 +86,7 @@ class LegalService:
         return updated
 
     def open_case(self, case_id: str, *, client_id: str) -> LegalCaseRecord:
-        """Return one case when counsel opens it."""
+        """Return one case when a building user opens the ticket thread."""
         return self._require_case(case_id, client_id)
 
     def add_message(
@@ -98,21 +98,36 @@ class LegalService:
         author_name: str,
         body: str,
         from_legal: bool,
+        attachments: list[dict[str, str]] | None = None,
     ) -> tuple[LegalCaseRecord, LegalCaseMessageRecord]:
-        """Post a message on a legal case thread."""
+        """Post a message (with optional files) on a legal case thread."""
         current = self._require_case(case_id, client_id)
         cleaned = body.strip()
-        if not cleaned:
-            raise ValueError("Message body is required.")
+        files = self._normalize_attachments(current.id, attachments, message_id=None)
+        if not cleaned and not files:
+            raise ValueError("Message body or attachments are required.")
+        message_id = str(uuid4())
+        message_attachments = tuple(
+            LegalCaseAttachmentRecord(
+                id=item.id,
+                case_id=current.id,
+                kind=item.kind,
+                name=item.name,
+                url=item.url,
+                message_id=message_id,
+            )
+            for item in files
+        )
         message = self._repository.add_message(
             LegalCaseMessageRecord(
-                id=str(uuid4()),
+                id=message_id,
                 case_id=current.id,
                 author_user_id=author_user_id,
                 author_name=author_name.strip(),
                 body=cleaned,
                 from_legal=from_legal,
                 created_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                attachments=message_attachments,
             ),
         )
         return current, message
@@ -132,6 +147,8 @@ class LegalService:
         self,
         case_id: str,
         attachments: list[dict[str, str]] | None,
+        *,
+        message_id: str | None = None,
     ) -> list[LegalCaseAttachmentRecord]:
         if not attachments:
             return []
@@ -151,6 +168,7 @@ class LegalService:
                     kind=kind,
                     name=name,
                     url=url,
+                    message_id=message_id,
                 ),
             )
         return rows

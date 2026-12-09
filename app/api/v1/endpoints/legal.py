@@ -44,6 +44,7 @@ def _message(item: LegalCaseMessageRecord) -> LegalCaseMessageResponse:
         body=item.body,
         from_legal=item.from_legal,
         created_at=item.created_at,
+        attachments=[_attachment(file) for file in item.attachments],
     )
 
 
@@ -66,6 +67,33 @@ def _service(db: Session) -> LegalService:
     return LegalService(SqlLegalRepository(db))
 
 
+def _actor_is_legal_counsel(actor: Actor) -> bool:
+    return "legal.reply" in actor.permissions
+
+
+def _notify(
+    db: Session,
+    *,
+    user_id: str,
+    kind: str,
+    title: str,
+    body: str,
+) -> None:
+    notifications = SqlNotificationRepository(db)
+    now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    notifications.add(
+        NotificationRecord(
+            id=str(uuid4()),
+            user_id=user_id,
+            kind=kind,
+            title=title,
+            body=body,
+            created_at=now,
+            read_at=None,
+        ),
+    )
+
+
 def _notify_legal_counsel(db: Session, *, client_id: str, case: LegalCaseRecord) -> None:
     """Send an in-app notice to every legal user in the building."""
     access = SqlAccessRepository(db)
@@ -73,21 +101,52 @@ def _notify_legal_counsel(db: Session, *, client_id: str, case: LegalCaseRecord)
     legal_role_id = roles.get("legal")
     if not legal_role_id:
         return
-    notifications = SqlNotificationRepository(db)
-    now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     for user in access.list_users():
         if user.client_id != client_id or user.role_id != legal_role_id:
             continue
-        notifications.add(
-            NotificationRecord(
-                id=str(uuid4()),
-                user_id=user.id,
-                kind="legal_case_created",
-                title="Nueva cotización de asesoría legal",
-                body=f"Se solicitó «{case.title}». Revísalo en Mensajes.",
-                created_at=now,
-                read_at=None,
-            ),
+        _notify(
+            db,
+            user_id=user.id,
+            kind="legal_case_created",
+            title="Nueva cotización de asesoría legal",
+            body=f"Se solicitó «{case.title}». Revísalo en Mensajes.",
+        )
+
+
+def _notify_message_recipients(
+    db: Session,
+    *,
+    case: LegalCaseRecord,
+    from_legal: bool,
+    author_user_id: str,
+) -> None:
+    """Notify the other side of the ticket when a message is posted."""
+    access = SqlAccessRepository(db)
+    if from_legal:
+        if case.created_by_user_id and case.created_by_user_id != author_user_id:
+            _notify(
+                db,
+                user_id=case.created_by_user_id,
+                kind="legal_case_message",
+                title="Respuesta del equipo legal",
+                body=f"Hay un nuevo mensaje en «{case.title}».",
+            )
+        return
+    roles = {role.name: role.id for role in access.list_roles()}
+    legal_role_id = roles.get("legal")
+    if not legal_role_id:
+        return
+    for user in access.list_users():
+        if user.client_id != case.client_id or user.role_id != legal_role_id:
+            continue
+        if user.id == author_user_id:
+            continue
+        _notify(
+            db,
+            user_id=user.id,
+            kind="legal_case_message",
+            title="Nuevo mensaje en consulta legal",
+            body=f"Hay un nuevo mensaje en «{case.title}».",
         )
 
 
@@ -118,6 +177,8 @@ def create_legal_case(
     """Create a legal case with optional attachments (client / committee)."""
     if not actor.client_id:
         raise HTTPException(status_code=422, detail="Building context is required.")
+    if _actor_is_legal_counsel(actor):
+        raise HTTPException(status_code=403, detail="Forbidden.")
     service = _service(db)
     case = service.create_case(
         client_id=actor.client_id,
@@ -159,10 +220,10 @@ def update_legal_case(
 @router.post("/legal-cases/{case_id}/open", response_model=LegalCaseResponse)
 def open_legal_case(
     case_id: str,
-    actor: Actor = Depends(require_permission("legal", "reply")),
+    actor: Actor = Depends(require_permission("legal", "view")),
     db: Session = Depends(get_db),
 ) -> LegalCaseResponse:
-    """Open a case for counsel work and return its messages."""
+    """Open a case ticket and return its message thread."""
     if not actor.client_id:
         raise HTTPException(status_code=422, detail="Building context is required.")
     service = _service(db)
@@ -200,15 +261,16 @@ def read_legal_case_messages(
 def create_legal_case_message(
     case_id: str,
     body: CreateLegalCaseMessageRequest,
-    actor: Actor = Depends(require_permission("legal", "reply")),
+    actor: Actor = Depends(require_permission("legal", "view")),
     db: Session = Depends(get_db),
 ) -> LegalCaseResponse:
-    """Post a counsel message on a legal case."""
+    """Post a ticket message from the client/committee or legal counsel."""
     if not actor.client_id:
         raise HTTPException(status_code=422, detail="Building context is required.")
     access = SqlAccessRepository(db)
     user = access.get_user(actor.user_id)
     service = _service(db)
+    from_legal = _actor_is_legal_counsel(actor)
     try:
         case, _ = service.add_message(
             case_id,
@@ -216,13 +278,20 @@ def create_legal_case_message(
             author_user_id=actor.user_id,
             author_name=user.full_name if user else "",
             body=body.body,
-            from_legal=True,
+            from_legal=from_legal,
+            attachments=[item.model_dump() for item in body.attachments],
         )
         messages = service.list_messages(case_id, client_id=actor.client_id)
     except LegalCaseNotFound as error:
         raise HTTPException(status_code=404, detail="Legal case not found.") from error
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+    _notify_message_recipients(
+        db,
+        case=case,
+        from_legal=from_legal,
+        author_user_id=actor.user_id,
+    )
     stored = service.list_attachments_for_cases([case.id])
     return _case_response(case, stored, messages)
 
