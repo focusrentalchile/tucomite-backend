@@ -15,8 +15,16 @@ class _MemoryLegalRepository:
         self.attachments: dict[str, list[LegalCaseAttachmentRecord]] = {}
         self.messages: dict[str, list[LegalCaseMessageRecord]] = {}
 
-    def list_cases(self, client_id: str) -> list[LegalCaseRecord]:
-        return [item for item in self.cases.values() if item.client_id == client_id]
+    def list_cases(
+        self,
+        client_id: str,
+        *,
+        created_by_user_id: str | None = None,
+    ) -> list[LegalCaseRecord]:
+        rows = [item for item in self.cases.values() if item.client_id == client_id]
+        if created_by_user_id:
+            rows = [item for item in rows if item.created_by_user_id == created_by_user_id]
+        return rows
 
     def get_case(self, case_id: str) -> LegalCaseRecord | None:
         return self.cases.get(case_id)
@@ -182,3 +190,29 @@ def test_update_and_delete_require_same_building() -> None:
         raise AssertionError("expected LegalCaseNotFound")
     except LegalCaseNotFound:
         pass
+
+
+def test_list_cases_can_filter_to_author_and_access_rules() -> None:
+    service = LegalService(_MemoryLegalRepository())
+    mine = service.create_case(
+        client_id="c1",
+        created_by_user_id="u1",
+        title="Mia",
+        description="Solo yo",
+    )
+    service.create_case(
+        client_id="c1",
+        created_by_user_id="u2",
+        title="Ajena",
+        description="De otro",
+    )
+
+    all_cases = service.list_cases("c1")
+    assert len(all_cases) == 2
+
+    own_cases = service.list_cases("c1", created_by_user_id="u1")
+    assert [item.id for item in own_cases] == [mine.id]
+
+    assert service.can_access_case(mine, actor_user_id="u1", is_legal_counsel=False) is True
+    assert service.can_access_case(mine, actor_user_id="u2", is_legal_counsel=False) is False
+    assert service.can_access_case(mine, actor_user_id="legal-1", is_legal_counsel=True) is True

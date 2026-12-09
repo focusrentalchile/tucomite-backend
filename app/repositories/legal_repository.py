@@ -18,8 +18,13 @@ from app.models.legal import LegalCaseAttachmentModel, LegalCaseMessageModel, Le
 class LegalRepository(Protocol):
     """Persistence port used by the legal service."""
 
-    def list_cases(self, client_id: str) -> list[LegalCaseRecord]:
-        """Return cases for one building, newest first."""
+    def list_cases(
+        self,
+        client_id: str,
+        *,
+        created_by_user_id: str | None = None,
+    ) -> list[LegalCaseRecord]:
+        """Return cases for one building, newest first. Optionally only one author."""
 
     def get_case(self, case_id: str) -> LegalCaseRecord | None:
         """Return one case when present."""
@@ -56,11 +61,17 @@ class SqlLegalRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def list_cases(self, client_id: str) -> list[LegalCaseRecord]:
+    def list_cases(
+        self,
+        client_id: str,
+        *,
+        created_by_user_id: str | None = None,
+    ) -> list[LegalCaseRecord]:
+        query = select(LegalCaseModel).where(LegalCaseModel.client_id == client_id)
+        if created_by_user_id:
+            query = query.where(LegalCaseModel.created_by_user_id == created_by_user_id)
         rows = self._session.execute(
-            select(LegalCaseModel)
-            .where(LegalCaseModel.client_id == client_id)
-            .order_by(LegalCaseModel.created_at.desc()),
+            query.order_by(LegalCaseModel.created_at.desc()),
         ).scalars().all()
         return [self._case(row) for row in rows]
 

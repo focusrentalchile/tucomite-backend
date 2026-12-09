@@ -20,9 +20,26 @@ class LegalService:
     def __init__(self, repository: LegalRepository) -> None:
         self._repository = repository
 
-    def list_cases(self, client_id: str) -> list[LegalCaseRecord]:
-        """Return every case for the building."""
-        return self._repository.list_cases(client_id)
+    def list_cases(
+        self,
+        client_id: str,
+        *,
+        created_by_user_id: str | None = None,
+    ) -> list[LegalCaseRecord]:
+        """Return building cases, or only one author's when created_by_user_id is set."""
+        return self._repository.list_cases(client_id, created_by_user_id=created_by_user_id)
+
+    def can_access_case(
+        self,
+        case: LegalCaseRecord,
+        *,
+        actor_user_id: str,
+        is_legal_counsel: bool,
+    ) -> bool:
+        """Counsel sees every building case; other users only their own tickets."""
+        if is_legal_counsel:
+            return True
+        return case.created_by_user_id == actor_user_id
 
     def list_attachments_for_cases(self, case_ids: list[str]) -> list[LegalCaseAttachmentRecord]:
         """Return case-level attachments for the given cases."""
