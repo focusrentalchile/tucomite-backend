@@ -18,6 +18,7 @@ from app.api.v1.endpoints import (
     health,
     invitations,
     legal,
+    legal_settings,
     messages,
     notifications,
     periods,
@@ -47,6 +48,7 @@ api_router.include_router(management.router)
 api_router.include_router(messages.router)
 api_router.include_router(notifications.router)
 api_router.include_router(legal.router)
+api_router.include_router(legal_settings.router)
 api_router.include_router(support.router)
 api_router.include_router(building_wall.router)
 api_router.include_router(platform_settings.router)

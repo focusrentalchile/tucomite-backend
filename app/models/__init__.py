@@ -7,6 +7,7 @@ from app.models.building_wall import BuildingWallPostModel
 from app.models.contact import ContactMessageModel
 from app.models.committee import CommitteeMemberModel
 from app.models.legal import LegalCaseAttachmentModel, LegalCaseModel
+from app.models.legal_settings import LegalSettingsModel
 from app.models.account import AccountClosureRequestModel
 from app.models.client_settings import ClientSettingsModel
 from app.models.management import (
@@ -47,6 +48,7 @@ __all__ = [
     "FunctionalityModel",
     "LegalCaseAttachmentModel",
     "LegalCaseModel",
+    "LegalSettingsModel",
     "ManagementMessageModel",
     "ManagementTaskModel",
     "ManagementWorkspaceImportModel",

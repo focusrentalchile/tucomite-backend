@@ -26,6 +26,7 @@ from app.schemas.legal import (
     LegalCaseResponse,
     UpdateLegalCaseRequest,
 )
+from app.services.legal_notification_email import send_legal_inbox_email
 from app.services.legal_service import LegalService
 
 router = APIRouter(tags=["legal"])
@@ -105,22 +106,28 @@ def _notify(
 
 
 def _notify_legal_counsel(db: Session, *, case: LegalCaseRecord) -> None:
-    """Send an in-app notice to every platform legal user (any building / no building)."""
+    """In-app notice to every legal user, plus email to the configured inbox."""
     access = SqlAccessRepository(db)
     roles = {role.name: role.id for role in access.list_roles()}
     legal_role_id = roles.get("legal")
-    if not legal_role_id:
-        return
-    for user in access.list_users():
-        if user.role_id != legal_role_id:
-            continue
-        _notify(
-            db,
-            user_id=user.id,
-            kind="legal_case_created",
-            title="Nueva cotización de asesoría legal",
-            body=f"Se solicitó «{case.title}». Revísalo en Mensajes.",
-        )
+    if legal_role_id:
+        for user in access.list_users():
+            if user.role_id != legal_role_id:
+                continue
+            _notify(
+                db,
+                user_id=user.id,
+                kind="legal_case_created",
+                title="Nueva cotización de asesoría legal",
+                body=f"Se solicitó «{case.title}». Revísalo en Mensajes.",
+            )
+    send_legal_inbox_email(
+        db,
+        case=case,
+        subject=f"Nueva consulta legal: {case.title}",
+        intro="Hay una nueva solicitud de asesoría legal en Tu Comité.",
+        detail=case.description or case.title,
+    )
 
 
 def _notify_message_recipients(
@@ -129,8 +136,9 @@ def _notify_message_recipients(
     case: LegalCaseRecord,
     from_legal: bool,
     author_user_id: str,
+    message_body: str = "",
 ) -> None:
-    """Notify the other side of the ticket when a message is posted."""
+    """Notify the other side: bell for the client, bell + email for legal."""
     access = SqlAccessRepository(db)
     if from_legal:
         if case.created_by_user_id and case.created_by_user_id != author_user_id:
@@ -144,20 +152,26 @@ def _notify_message_recipients(
         return
     roles = {role.name: role.id for role in access.list_roles()}
     legal_role_id = roles.get("legal")
-    if not legal_role_id:
-        return
-    for user in access.list_users():
-        if user.role_id != legal_role_id:
-            continue
-        if user.id == author_user_id:
-            continue
-        _notify(
-            db,
-            user_id=user.id,
-            kind="legal_case_message",
-            title="Nuevo mensaje en consulta legal",
-            body=f"Hay un nuevo mensaje en «{case.title}».",
-        )
+    if legal_role_id:
+        for user in access.list_users():
+            if user.role_id != legal_role_id:
+                continue
+            if user.id == author_user_id:
+                continue
+            _notify(
+                db,
+                user_id=user.id,
+                kind="legal_case_message",
+                title="Nuevo mensaje en consulta legal",
+                body=f"Hay un nuevo mensaje en «{case.title}».",
+            )
+    send_legal_inbox_email(
+        db,
+        case=case,
+        subject=f"Nuevo mensaje legal: {case.title}",
+        intro="Alguien escribió en una consulta legal de Tu Comité.",
+        detail=message_body.strip() or case.description or case.title,
+    )
 
 
 @router.get("/legal-cases", response_model=LegalCaseListResponse)
@@ -310,6 +324,7 @@ def create_legal_case_message(
         case=case,
         from_legal=from_legal,
         author_user_id=actor.user_id,
+        message_body=body.body,
     )
     stored = service.list_attachments_for_cases([case.id])
     return _case_response(case, stored, messages)
