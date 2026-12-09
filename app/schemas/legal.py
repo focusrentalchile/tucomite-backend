@@ -4,8 +4,6 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-LegalStatus = Literal["waiting", "in_progress", "finished"]
-
 
 class LegalCaseAttachmentPayload(BaseModel):
     """Attachment uploaded with a legal case."""
@@ -29,12 +27,6 @@ class UpdateLegalCaseRequest(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str = Field(min_length=1)
     attachments: list[LegalCaseAttachmentPayload] = Field(default_factory=list)
-
-
-class SetLegalCaseStatusRequest(BaseModel):
-    """Body to move a case on the counsel board."""
-
-    status: LegalStatus
 
 
 class CreateLegalCaseMessageRequest(BaseModel):
@@ -69,7 +61,6 @@ class LegalCaseResponse(BaseModel):
     id: str
     title: str
     description: str
-    status: LegalStatus
     created_at: str
     attachments: list[LegalCaseAttachmentResponse] = Field(default_factory=list)
     messages: list[LegalCaseMessageResponse] = Field(default_factory=list)

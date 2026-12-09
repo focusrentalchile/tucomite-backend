@@ -8,7 +8,6 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.domain.legal import (
-    LEGAL_STATUS_WAITING,
     LegalCaseAttachmentRecord,
     LegalCaseMessageRecord,
     LegalCaseRecord,
@@ -29,7 +28,7 @@ class LegalRepository(Protocol):
         """Insert one case."""
 
     def update_case(self, case: LegalCaseRecord) -> LegalCaseRecord:
-        """Replace title, description, and status on one case."""
+        """Replace title and description on one case."""
 
     def delete_case(self, case_id: str) -> None:
         """Delete one case and its attachments and messages."""
@@ -79,7 +78,6 @@ class SqlLegalRepository:
                 client_id=case.client_id,
                 title=case.title,
                 description=case.description,
-                status=case.status or LEGAL_STATUS_WAITING,
                 created_by_user_id=case.created_by_user_id,
                 created_at=created,
             ),
@@ -93,7 +91,6 @@ class SqlLegalRepository:
             raise LookupError(case.id)
         row.title = case.title
         row.description = case.description
-        row.status = case.status
         self._session.flush()
         return self._case(row)
 
@@ -181,7 +178,6 @@ class SqlLegalRepository:
             description=row.description,
             created_at=created.isoformat().replace("+00:00", "Z"),
             created_by_user_id=row.created_by_user_id,
-            status=getattr(row, "status", None) or LEGAL_STATUS_WAITING,
         )
 
     def _message(self, row: LegalCaseMessageModel) -> LegalCaseMessageRecord:
