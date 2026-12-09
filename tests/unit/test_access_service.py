@@ -142,6 +142,21 @@ def test_bootstrap_seeds_demo_users_for_each_building_role() -> None:
     assert sum(1 for user in repository.list_users() if user.email.endswith("@demo.tucomite.local")) == 6
 
 
+def test_bootstrap_creates_demo_client_and_legal_login_when_missing() -> None:
+    repository = InMemoryAccessRepository()
+    registered = catalog()
+    clients = _MemoryClients([])
+
+    bootstrap_access(repository, registered, clients)
+
+    demo = clients.get_client_by_name(DEMO_CLIENT_NAME)
+    assert demo is not None
+    by_email = {user.email: user for user in repository.list_users()}
+    assert "legal@tucomite.cl" in by_email
+    assert by_email["legal@tucomite.cl"].client_id == demo.id
+    assert by_email["client@tucomite.cl"].client_id == demo.id
+
+
 def test_checkbox_grants_and_removes_one_permission() -> None:
     repository = InMemoryAccessRepository()
     registered = catalog()

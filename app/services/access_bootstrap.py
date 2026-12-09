@@ -140,13 +140,7 @@ def bootstrap_access(
     if clients is not None:
         _rename_legacy_client_email(repository)
         _ensure_building_owners_use_client_role(repository, clients)
-        demo_client = clients.get_client_by_name(DEMO_CLIENT_NAME)
-        if demo_client is not None:
-            _ensure_demo_building_users(
-                repository,
-                demo_client.id,
-                hash_password(DEMO_BUILDING_PASSWORD),
-            )
+        _ensure_demo_client_and_users(repository, clients)
 
 
 def upsert_platform_accounts(
@@ -310,6 +304,67 @@ def _migrate_resident_role_to_caretaker(repository: AccessRepository) -> None:
                 period_id=legacy_demo.period_id,
             ),
         )
+
+
+def _ensure_demo_client_and_users(
+    repository: AccessRepository,
+    clients: ClientRepository,
+) -> None:
+    """Create the demo building when missing and refresh shared demo logins."""
+    owner_role = next(
+        (item for item in repository.list_roles() if item.name.casefold() == "client"),
+        None,
+    )
+    if owner_role is None:
+        return
+
+    demo_hash = hash_password(DEMO_BUILDING_PASSWORD)
+    demo_client = clients.get_client_by_name(DEMO_CLIENT_NAME)
+    today = date.today()
+    starts = today.isoformat()
+    ends = (today + timedelta(days=365)).isoformat()
+
+    if demo_client is None:
+        client_id = str(uuid.uuid4())
+        demo_user = repository.get_user_by_email(DEMO_CLIENT_EMAIL)
+        if demo_user is None:
+            demo_user = repository.get_user_by_email(LEGACY_DEMO_CLIENT_EMAIL)
+        user_id = demo_user.id if demo_user is not None else str(uuid.uuid4())
+        if demo_user is None:
+            repository.add_user(
+                UserRecord(
+                    id=user_id,
+                    full_name="Cliente demo",
+                    email=DEMO_CLIENT_EMAIL,
+                    password_hash=demo_hash,
+                    role_id=owner_role.id,
+                    client_id=client_id,
+                ),
+            )
+        else:
+            repository.save_user(
+                UserRecord(
+                    id=user_id,
+                    full_name=demo_user.full_name or "Cliente demo",
+                    email=DEMO_CLIENT_EMAIL,
+                    password_hash=demo_hash,
+                    role_id=owner_role.id,
+                    client_id=client_id,
+                ),
+            )
+        clients.add_client(
+            ClientRecord(
+                id=client_id,
+                name=DEMO_CLIENT_NAME,
+                admin_user_id=user_id,
+                license_starts_at=starts,
+                license_ends_at=ends,
+            ),
+        )
+        _ensure_demo_building_users(repository, client_id, demo_hash)
+        return
+
+    _ensure_demo_building_users(repository, demo_client.id, demo_hash)
 
 
 def _ensure_demo_building_users(
