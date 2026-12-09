@@ -447,16 +447,17 @@ def init_database() -> None:
                     "AND TABLE_NAME = 'legal_cases' AND COLUMN_NAME = 'status'"
                 ),
             ).scalar()
-            if not has_legal_status:
-                connection.execute(
+            if has_legal_status:
+                has_legal_status_index = connection.execute(
                     text(
-                        "ALTER TABLE `legal_cases` "
-                        "ADD COLUMN `status` VARCHAR(32) NOT NULL DEFAULT 'waiting'"
+                        "SELECT COUNT(*) FROM information_schema.STATISTICS "
+                        "WHERE TABLE_SCHEMA = DATABASE() "
+                        "AND TABLE_NAME = 'legal_cases' AND INDEX_NAME = 'ix_legal_cases_status'"
                     ),
-                )
-                connection.execute(
-                    text("CREATE INDEX `ix_legal_cases_status` ON `legal_cases` (`status`)"),
-                )
+                ).scalar()
+                if has_legal_status_index:
+                    connection.execute(text("DROP INDEX `ix_legal_cases_status` ON `legal_cases`"))
+                connection.execute(text("ALTER TABLE `legal_cases` DROP COLUMN `status`"))
         topics_exist = connection.execute(
             text(
                 "SELECT COUNT(*) FROM information_schema.TABLES "

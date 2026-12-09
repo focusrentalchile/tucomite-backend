@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import Actor, get_db, require_permission
 from app.domain.legal import (
-    InvalidLegalStatus,
     LegalCaseAttachmentRecord,
     LegalCaseMessageRecord,
     LegalCaseNotFound,
@@ -25,7 +24,6 @@ from app.schemas.legal import (
     LegalCaseListResponse,
     LegalCaseMessageResponse,
     LegalCaseResponse,
-    SetLegalCaseStatusRequest,
     UpdateLegalCaseRequest,
 )
 from app.services.legal_service import LegalService
@@ -54,12 +52,10 @@ def _case_response(
     attachments: list[LegalCaseAttachmentRecord],
     messages: list[LegalCaseMessageRecord] | None = None,
 ) -> LegalCaseResponse:
-    status = case.status if case.status in {"waiting", "in_progress", "finished"} else "waiting"
     return LegalCaseResponse(
         id=case.id,
         title=case.title,
         description=case.description,
-        status=status,  # type: ignore[arg-type]
         created_at=case.created_at,
         attachments=[_attachment(item) for item in attachments],
         messages=[_message(item) for item in (messages or [])],
@@ -88,7 +84,7 @@ def _notify_legal_counsel(db: Session, *, client_id: str, case: LegalCaseRecord)
                 user_id=user.id,
                 kind="legal_case_created",
                 title="Nueva cotización de asesoría legal",
-                body=f"Se solicitó «{case.title}». Revísalo en Casos (En espera).",
+                body=f"Se solicitó «{case.title}». Revísalo en Mensajes.",
                 created_at=now,
                 read_at=None,
             ),
@@ -166,7 +162,7 @@ def open_legal_case(
     actor: Actor = Depends(require_permission("legal", "reply")),
     db: Session = Depends(get_db),
 ) -> LegalCaseResponse:
-    """Open a case for counsel work (moves En espera → En proceso)."""
+    """Open a case for counsel work and return its messages."""
     if not actor.client_id:
         raise HTTPException(status_code=422, detail="Building context is required.")
     service = _service(db)
@@ -177,27 +173,6 @@ def open_legal_case(
         raise HTTPException(status_code=404, detail="Legal case not found.") from error
     stored = service.list_attachments_for_cases([case.id])
     return _case_response(case, stored, messages)
-
-
-@router.patch("/legal-cases/{case_id}/status", response_model=LegalCaseResponse)
-def set_legal_case_status(
-    case_id: str,
-    body: SetLegalCaseStatusRequest,
-    actor: Actor = Depends(require_permission("legal", "update")),
-    db: Session = Depends(get_db),
-) -> LegalCaseResponse:
-    """Move a case between board columns."""
-    if not actor.client_id:
-        raise HTTPException(status_code=422, detail="Building context is required.")
-    service = _service(db)
-    try:
-        case = service.set_status(case_id, client_id=actor.client_id, status=body.status)
-    except LegalCaseNotFound as error:
-        raise HTTPException(status_code=404, detail="Legal case not found.") from error
-    except InvalidLegalStatus as error:
-        raise HTTPException(status_code=422, detail="Invalid status.") from error
-    stored = service.list_attachments_for_cases([case.id])
-    return _case_response(case, stored)
 
 
 @router.get("/legal-cases/{case_id}/messages", response_model=list[LegalCaseMessageResponse])
@@ -228,7 +203,7 @@ def create_legal_case_message(
     actor: Actor = Depends(require_permission("legal", "reply")),
     db: Session = Depends(get_db),
 ) -> LegalCaseResponse:
-    """Post a counsel message and move the case to En proceso when needed."""
+    """Post a counsel message on a legal case."""
     if not actor.client_id:
         raise HTTPException(status_code=422, detail="Building context is required.")
     access = SqlAccessRepository(db)

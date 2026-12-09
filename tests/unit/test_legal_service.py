@@ -1,9 +1,6 @@
 """Unit tests for building legal cases and counsel workflow."""
 
 from app.domain.legal import (
-    LEGAL_STATUS_FINISHED,
-    LEGAL_STATUS_IN_PROGRESS,
-    LEGAL_STATUS_WAITING,
     LegalCaseAttachmentRecord,
     LegalCaseMessageRecord,
     LegalCaseNotFound,
@@ -58,7 +55,7 @@ class _MemoryLegalRepository:
         return message
 
 
-def test_create_opens_in_waiting_and_message_moves_to_in_progress() -> None:
+def test_create_open_and_message_without_status() -> None:
     service = LegalService(_MemoryLegalRepository())
     created = service.create_case(
         client_id="c1",
@@ -66,29 +63,19 @@ def test_create_opens_in_waiting_and_message_moves_to_in_progress() -> None:
         title="Contrato",
         description="Revisión",
     )
-    assert created.status == LEGAL_STATUS_WAITING
-
     opened = service.open_case(created.id, client_id="c1")
-    assert opened.status == LEGAL_STATUS_IN_PROGRESS
+    assert opened.id == created.id
 
-    waiting = service.create_case(
-        client_id="c1",
-        created_by_user_id="u1",
-        title="Otro",
-        description="Detalle",
-    )
     case, message = service.add_message(
-        waiting.id,
+        created.id,
         client_id="c1",
         author_user_id="legal-1",
         author_name="Legal",
         body="Estamos revisando.",
         from_legal=True,
     )
-    assert case.status == LEGAL_STATUS_IN_PROGRESS
+    assert case.id == created.id
     assert message.body == "Estamos revisando."
-    finished = service.set_status(case.id, client_id="c1", status=LEGAL_STATUS_FINISHED)
-    assert finished.status == LEGAL_STATUS_FINISHED
 
 
 def test_update_and_delete_require_same_building() -> None:
