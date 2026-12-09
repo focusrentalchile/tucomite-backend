@@ -26,6 +26,9 @@ class _MemoryLegalRepository:
             rows = [item for item in rows if item.created_by_user_id == created_by_user_id]
         return rows
 
+    def list_all_cases(self) -> list[LegalCaseRecord]:
+        return list(self.cases.values())
+
     def get_case(self, case_id: str) -> LegalCaseRecord | None:
         return self.cases.get(case_id)
 
@@ -192,27 +195,25 @@ def test_update_and_delete_require_same_building() -> None:
         pass
 
 
-def test_list_cases_can_filter_to_author_and_access_rules() -> None:
+def test_list_all_cases_spans_buildings_for_counsel() -> None:
     service = LegalService(_MemoryLegalRepository())
-    mine = service.create_case(
+    first = service.create_case(
         client_id="c1",
         created_by_user_id="u1",
-        title="Mia",
-        description="Solo yo",
+        title="Edificio 1",
+        description="A",
     )
-    service.create_case(
-        client_id="c1",
+    second = service.create_case(
+        client_id="c2",
         created_by_user_id="u2",
-        title="Ajena",
-        description="De otro",
+        title="Edificio 2",
+        description="B",
     )
 
-    all_cases = service.list_cases("c1")
-    assert len(all_cases) == 2
+    building_only = service.list_cases("c1")
+    assert [item.id for item in building_only] == [first.id]
 
-    own_cases = service.list_cases("c1", created_by_user_id="u1")
-    assert [item.id for item in own_cases] == [mine.id]
-
-    assert service.can_access_case(mine, actor_user_id="u1", is_legal_counsel=False) is True
-    assert service.can_access_case(mine, actor_user_id="u2", is_legal_counsel=False) is False
-    assert service.can_access_case(mine, actor_user_id="legal-1", is_legal_counsel=True) is True
+    all_cases = service.list_all_cases()
+    assert {item.id for item in all_cases} == {first.id, second.id}
+    opened = service.open_case(second.id, client_id=None)
+    assert opened.id == second.id

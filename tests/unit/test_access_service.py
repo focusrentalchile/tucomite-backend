@@ -153,7 +153,8 @@ def test_bootstrap_creates_demo_client_and_legal_login_when_missing() -> None:
     assert demo is not None
     by_email = {user.email: user for user in repository.list_users()}
     assert "legal@tucomite.cl" in by_email
-    assert by_email["legal@tucomite.cl"].client_id == demo.id
+    assert by_email["legal@tucomite.cl"].client_id is None
+    assert by_email["legal@demo.tucomite.local"].client_id is None
     assert by_email["client@tucomite.cl"].client_id == demo.id
 
 

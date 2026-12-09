@@ -393,16 +393,19 @@ def _ensure_demo_building_users(
         ("legal", "Legal demo", "legal@demo.tucomite.local"),
         ("legal", "Legal", "legal@tucomite.cl"),
     )
+    # Platform legal counsel is not tied to one building.
+    platform_legal_emails = frozenset({"legal@tucomite.cl", "legal@demo.tucomite.local"})
     for role_name, full_name, email in seeds:
         role = by_name.get(role_name)
         if role is None:
             continue
         apartment = demo_apartments.get(email)
+        target_client_id = None if email in platform_legal_emails else client_id
         existing = repository.get_user_by_email(email)
         if existing is not None:
             # Keep demo seed accounts on this building, role, and shared demo password.
             if (
-                existing.client_id == client_id
+                existing.client_id == target_client_id
                 and existing.role_id == role.id
                 and existing.password_hash == password_hash
                 and (existing.full_name or "") == full_name
@@ -416,7 +419,7 @@ def _ensure_demo_building_users(
                     email=email,
                     password_hash=password_hash,
                     role_id=role.id,
-                    client_id=client_id,
+                    client_id=target_client_id,
                     apartment_number=apartment if apartment is not None else existing.apartment_number,
                 ),
             )
@@ -428,7 +431,7 @@ def _ensure_demo_building_users(
                 email=email,
                 password_hash=password_hash,
                 role_id=role.id,
-                client_id=client_id,
+                client_id=target_client_id,
                 apartment_number=apartment,
             ),
         )

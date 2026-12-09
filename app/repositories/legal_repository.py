@@ -26,6 +26,9 @@ class LegalRepository(Protocol):
     ) -> list[LegalCaseRecord]:
         """Return cases for one building, newest first. Optionally only one author."""
 
+    def list_all_cases(self) -> list[LegalCaseRecord]:
+        """Return every legal case across buildings, newest first."""
+
     def get_case(self, case_id: str) -> LegalCaseRecord | None:
         """Return one case when present."""
 
@@ -72,6 +75,12 @@ class SqlLegalRepository:
             query = query.where(LegalCaseModel.created_by_user_id == created_by_user_id)
         rows = self._session.execute(
             query.order_by(LegalCaseModel.created_at.desc()),
+        ).scalars().all()
+        return [self._case(row) for row in rows]
+
+    def list_all_cases(self) -> list[LegalCaseRecord]:
+        rows = self._session.execute(
+            select(LegalCaseModel).order_by(LegalCaseModel.created_at.desc()),
         ).scalars().all()
         return [self._case(row) for row in rows]
 

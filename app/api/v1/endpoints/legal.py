@@ -1,4 +1,4 @@
-"""Legal case endpoints for committee, building owners, and legal counsel."""
+"""Legal case endpoints for committee, building owners, and platform legal counsel."""
 
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -70,7 +70,15 @@ def _service(db: Session) -> LegalService:
 
 
 def _actor_is_legal_counsel(actor: Actor) -> bool:
+    """Platform legal counsel is not tied to one building."""
     return "legal.reply" in actor.permissions
+
+
+def _case_scope_client_id(actor: Actor) -> str | None:
+    """Building users are scoped to their client; counsel may open any case."""
+    if _actor_is_legal_counsel(actor):
+        return None
+    return actor.client_id
 
 
 def _notify(
@@ -96,15 +104,15 @@ def _notify(
     )
 
 
-def _notify_legal_counsel(db: Session, *, client_id: str, case: LegalCaseRecord) -> None:
-    """Send an in-app notice to every legal user in the building."""
+def _notify_legal_counsel(db: Session, *, case: LegalCaseRecord) -> None:
+    """Send an in-app notice to every platform legal user (any building / no building)."""
     access = SqlAccessRepository(db)
     roles = {role.name: role.id for role in access.list_roles()}
     legal_role_id = roles.get("legal")
     if not legal_role_id:
         return
     for user in access.list_users():
-        if user.client_id != client_id or user.role_id != legal_role_id:
+        if user.role_id != legal_role_id:
             continue
         _notify(
             db,
@@ -139,7 +147,7 @@ def _notify_message_recipients(
     if not legal_role_id:
         return
     for user in access.list_users():
-        if user.client_id != case.client_id or user.role_id != legal_role_id:
+        if user.role_id != legal_role_id:
             continue
         if user.id == author_user_id:
             continue
@@ -157,11 +165,14 @@ def read_legal_cases(
     actor: Actor = Depends(require_permission("legal", "view")),
     db: Session = Depends(get_db),
 ) -> LegalCaseListResponse:
-    """Return every legal case for the signed-in building."""
-    if not actor.client_id:
-        return LegalCaseListResponse(items=[])
+    """Counsel: every case across buildings. Building users: only their building."""
     service = _service(db)
-    cases = service.list_cases(actor.client_id)
+    if _actor_is_legal_counsel(actor):
+        cases = service.list_all_cases()
+    else:
+        if not actor.client_id:
+            return LegalCaseListResponse(items=[])
+        cases = service.list_cases(actor.client_id)
     by_case: dict[str, list[LegalCaseAttachmentRecord]] = {case.id: [] for case in cases}
     for item in service.list_attachments_for_cases([case.id for case in cases]):
         by_case.setdefault(item.case_id, []).append(item)
@@ -189,7 +200,7 @@ def create_legal_case(
         description=body.description,
         attachments=[item.model_dump() for item in body.attachments],
     )
-    _notify_legal_counsel(db, client_id=actor.client_id, case=case)
+    _notify_legal_counsel(db, case=case)
     stored = service.list_attachments_for_cases([case.id])
     return _case_response(case, stored)
 
@@ -201,14 +212,15 @@ def update_legal_case(
     actor: Actor = Depends(require_permission("legal", "view")),
     db: Session = Depends(get_db),
 ) -> LegalCaseResponse:
-    """Update a legal case that belongs to the building."""
-    if not actor.client_id:
+    """Update a legal case (building-scoped for clients; any case for counsel)."""
+    scope = _case_scope_client_id(actor)
+    if scope is None and not _actor_is_legal_counsel(actor):
         raise HTTPException(status_code=422, detail="Building context is required.")
     service = _service(db)
     try:
         case = service.update_case(
             case_id,
-            client_id=actor.client_id,
+            client_id=scope,
             title=body.title,
             description=body.description,
             attachments=[item.model_dump() for item in body.attachments],
@@ -226,12 +238,13 @@ def open_legal_case(
     db: Session = Depends(get_db),
 ) -> LegalCaseResponse:
     """Open a case ticket and return its message thread."""
-    if not actor.client_id:
+    scope = _case_scope_client_id(actor)
+    if scope is None and not _actor_is_legal_counsel(actor):
         raise HTTPException(status_code=422, detail="Building context is required.")
     service = _service(db)
     try:
-        case = service.open_case(case_id, client_id=actor.client_id)
-        messages = service.list_messages(case_id, client_id=actor.client_id)
+        case = service.open_case(case_id, client_id=scope)
+        messages = service.list_messages(case_id, client_id=scope)
     except LegalCaseNotFound as error:
         raise HTTPException(status_code=404, detail="Legal case not found.") from error
     stored = service.list_attachments_for_cases([case.id])
@@ -245,11 +258,12 @@ def read_legal_case_messages(
     db: Session = Depends(get_db),
 ) -> list[LegalCaseMessageResponse]:
     """Return the message thread for one case."""
-    if not actor.client_id:
+    scope = _case_scope_client_id(actor)
+    if scope is None and not _actor_is_legal_counsel(actor):
         raise HTTPException(status_code=422, detail="Building context is required.")
     service = _service(db)
     try:
-        messages = service.list_messages(case_id, client_id=actor.client_id)
+        messages = service.list_messages(case_id, client_id=scope)
     except LegalCaseNotFound as error:
         raise HTTPException(status_code=404, detail="Legal case not found.") from error
     return [_message(item) for item in messages]
@@ -267,7 +281,8 @@ def create_legal_case_message(
     db: Session = Depends(get_db),
 ) -> LegalCaseResponse:
     """Post a ticket message from the client/committee or legal counsel."""
-    if not actor.client_id:
+    scope = _case_scope_client_id(actor)
+    if scope is None and not _actor_is_legal_counsel(actor):
         raise HTTPException(status_code=422, detail="Building context is required.")
     access = SqlAccessRepository(db)
     user = access.get_user(actor.user_id)
@@ -276,7 +291,7 @@ def create_legal_case_message(
     try:
         case, _ = service.add_message(
             case_id,
-            client_id=actor.client_id,
+            client_id=scope,
             author_user_id=actor.user_id,
             author_name=user.full_name if user else "",
             body=body.body,
@@ -285,7 +300,7 @@ def create_legal_case_message(
             audio_url=body.audio_url,
             audio_duration_ms=body.audio_duration_ms,
         )
-        messages = service.list_messages(case_id, client_id=actor.client_id)
+        messages = service.list_messages(case_id, client_id=scope)
     except LegalCaseNotFound as error:
         raise HTTPException(status_code=404, detail="Legal case not found.") from error
     except ValueError as error:
@@ -306,11 +321,12 @@ def delete_legal_case(
     actor: Actor = Depends(require_permission("legal", "view")),
     db: Session = Depends(get_db),
 ) -> None:
-    """Delete a legal case that belongs to the building."""
-    if not actor.client_id:
+    """Delete a legal case (building-scoped for clients; any case for counsel)."""
+    scope = _case_scope_client_id(actor)
+    if scope is None and not _actor_is_legal_counsel(actor):
         raise HTTPException(status_code=422, detail="Building context is required.")
     service = _service(db)
     try:
-        service.delete_case(case_id, client_id=actor.client_id)
+        service.delete_case(case_id, client_id=scope)
     except LegalCaseNotFound as error:
         raise HTTPException(status_code=404, detail="Legal case not found.") from error

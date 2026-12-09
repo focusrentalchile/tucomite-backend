@@ -29,24 +29,21 @@ class LegalService:
         """Return building cases, or only one author's when created_by_user_id is set."""
         return self._repository.list_cases(client_id, created_by_user_id=created_by_user_id)
 
-    def can_access_case(
-        self,
-        case: LegalCaseRecord,
-        *,
-        actor_user_id: str,
-        is_legal_counsel: bool,
-    ) -> bool:
-        """Counsel sees every building case; other users only their own tickets."""
-        if is_legal_counsel:
-            return True
-        return case.created_by_user_id == actor_user_id
+    def list_all_cases(self) -> list[LegalCaseRecord]:
+        """Return every legal case across all buildings (platform counsel inbox)."""
+        return self._repository.list_all_cases()
 
     def list_attachments_for_cases(self, case_ids: list[str]) -> list[LegalCaseAttachmentRecord]:
         """Return case-level attachments for the given cases."""
         return self._repository.list_attachments_for_cases(case_ids)
 
-    def list_messages(self, case_id: str, *, client_id: str) -> list[LegalCaseMessageRecord]:
-        """Return the message thread for one case in the building."""
+    def list_messages(
+        self,
+        case_id: str,
+        *,
+        client_id: str | None = None,
+    ) -> list[LegalCaseMessageRecord]:
+        """Return the message thread for one case (building-scoped unless counsel omits client_id)."""
         current = self._require_case(case_id, client_id)
         return self._repository.list_messages(current.id)
 
@@ -78,12 +75,12 @@ class LegalService:
         self,
         case_id: str,
         *,
-        client_id: str,
+        client_id: str | None = None,
         title: str,
         description: str,
         attachments: list[dict[str, str]] | None = None,
     ) -> LegalCaseRecord:
-        """Update title/description for one case that belongs to the building."""
+        """Update title/description for one case (building-scoped unless counsel omits client_id)."""
         current = self._require_case(case_id, client_id)
         updated = self._repository.update_case(
             LegalCaseRecord(
@@ -102,15 +99,15 @@ class LegalService:
             )
         return updated
 
-    def open_case(self, case_id: str, *, client_id: str) -> LegalCaseRecord:
-        """Return one case when a building user opens the ticket thread."""
+    def open_case(self, case_id: str, *, client_id: str | None = None) -> LegalCaseRecord:
+        """Return one case (building-scoped unless counsel omits client_id)."""
         return self._require_case(case_id, client_id)
 
     def add_message(
         self,
         case_id: str,
         *,
-        client_id: str,
+        client_id: str | None = None,
         author_user_id: str,
         author_name: str,
         body: str,
@@ -155,14 +152,16 @@ class LegalService:
         )
         return current, message
 
-    def delete_case(self, case_id: str, *, client_id: str) -> None:
-        """Delete one case that belongs to the building."""
+    def delete_case(self, case_id: str, *, client_id: str | None = None) -> None:
+        """Delete one case (building-scoped unless counsel omits client_id)."""
         current = self._require_case(case_id, client_id)
         self._repository.delete_case(current.id)
 
-    def _require_case(self, case_id: str, client_id: str) -> LegalCaseRecord:
+    def _require_case(self, case_id: str, client_id: str | None = None) -> LegalCaseRecord:
         current = self._repository.get_case(case_id)
-        if current is None or current.client_id != client_id:
+        if current is None:
+            raise LegalCaseNotFound(case_id)
+        if client_id is not None and current.client_id != client_id:
             raise LegalCaseNotFound(case_id)
         return current
 
