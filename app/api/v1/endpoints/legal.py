@@ -73,25 +73,6 @@ def _actor_is_legal_counsel(actor: Actor) -> bool:
     return "legal.reply" in actor.permissions
 
 
-def _require_case_for_actor(
-    service: LegalService,
-    case_id: str,
-    *,
-    actor: Actor,
-) -> LegalCaseRecord:
-    """Load a building case the actor is allowed to see."""
-    if not actor.client_id:
-        raise HTTPException(status_code=422, detail="Building context is required.")
-    case = service.open_case(case_id, client_id=actor.client_id)
-    if not service.can_access_case(
-        case,
-        actor_user_id=actor.user_id,
-        is_legal_counsel=_actor_is_legal_counsel(actor),
-    ):
-        raise LegalCaseNotFound(case_id)
-    return case
-
-
 def _notify(
     db: Session,
     *,
@@ -176,14 +157,11 @@ def read_legal_cases(
     actor: Actor = Depends(require_permission("legal", "view")),
     db: Session = Depends(get_db),
 ) -> LegalCaseListResponse:
-    """Return building cases for counsel, or only the actor's own tickets otherwise."""
+    """Return every legal case for the signed-in building."""
     if not actor.client_id:
         return LegalCaseListResponse(items=[])
     service = _service(db)
-    if _actor_is_legal_counsel(actor):
-        cases = service.list_cases(actor.client_id)
-    else:
-        cases = service.list_cases(actor.client_id, created_by_user_id=actor.user_id)
+    cases = service.list_cases(actor.client_id)
     by_case: dict[str, list[LegalCaseAttachmentRecord]] = {case.id: [] for case in cases}
     for item in service.list_attachments_for_cases([case.id for case in cases]):
         by_case.setdefault(item.case_id, []).append(item)
@@ -223,12 +201,11 @@ def update_legal_case(
     actor: Actor = Depends(require_permission("legal", "view")),
     db: Session = Depends(get_db),
 ) -> LegalCaseResponse:
-    """Update a legal case the actor owns (or counsel can see)."""
+    """Update a legal case that belongs to the building."""
     if not actor.client_id:
         raise HTTPException(status_code=422, detail="Building context is required.")
     service = _service(db)
     try:
-        _require_case_for_actor(service, case_id, actor=actor)
         case = service.update_case(
             case_id,
             client_id=actor.client_id,
@@ -253,7 +230,7 @@ def open_legal_case(
         raise HTTPException(status_code=422, detail="Building context is required.")
     service = _service(db)
     try:
-        case = _require_case_for_actor(service, case_id, actor=actor)
+        case = service.open_case(case_id, client_id=actor.client_id)
         messages = service.list_messages(case_id, client_id=actor.client_id)
     except LegalCaseNotFound as error:
         raise HTTPException(status_code=404, detail="Legal case not found.") from error
@@ -272,7 +249,6 @@ def read_legal_case_messages(
         raise HTTPException(status_code=422, detail="Building context is required.")
     service = _service(db)
     try:
-        _require_case_for_actor(service, case_id, actor=actor)
         messages = service.list_messages(case_id, client_id=actor.client_id)
     except LegalCaseNotFound as error:
         raise HTTPException(status_code=404, detail="Legal case not found.") from error
@@ -298,7 +274,6 @@ def create_legal_case_message(
     service = _service(db)
     from_legal = _actor_is_legal_counsel(actor)
     try:
-        _require_case_for_actor(service, case_id, actor=actor)
         case, _ = service.add_message(
             case_id,
             client_id=actor.client_id,
@@ -331,12 +306,11 @@ def delete_legal_case(
     actor: Actor = Depends(require_permission("legal", "view")),
     db: Session = Depends(get_db),
 ) -> None:
-    """Delete a legal case the actor owns (or counsel can see)."""
+    """Delete a legal case that belongs to the building."""
     if not actor.client_id:
         raise HTTPException(status_code=422, detail="Building context is required.")
     service = _service(db)
     try:
-        _require_case_for_actor(service, case_id, actor=actor)
         service.delete_case(case_id, client_id=actor.client_id)
     except LegalCaseNotFound as error:
         raise HTTPException(status_code=404, detail="Legal case not found.") from error
