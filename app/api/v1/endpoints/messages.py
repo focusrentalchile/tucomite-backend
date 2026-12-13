@@ -1,6 +1,7 @@
 """Resident message endpoints."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import Actor, get_current_actor, require_permission
@@ -279,12 +280,12 @@ def update_message(
     return _message(record)
 
 
-@router.delete("/messages/{message_id}", status_code=204)
+@router.delete("/messages/{message_id}", status_code=204, response_class=Response)
 def delete_message(
     message_id: str,
     service: MessageService = Depends(get_message_service),
     actor: Actor = Depends(require_permission("messages", "delete")),
-) -> None:
+) -> Response:
     """Resident deletes a still-sent message."""
     try:
         service.delete(message_id, author_user_id=actor.user_id)
@@ -294,6 +295,7 @@ def delete_message(
         raise HTTPException(status_code=403, detail=str(error)) from error
     except InvalidMessageStatus as error:
         raise HTTPException(status_code=409, detail="Only sent messages can be deleted.") from error
+    return Response(status_code=204)
 
 
 @router.post("/messages/{message_id}/open", response_model=MessageResponse)

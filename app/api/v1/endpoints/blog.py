@@ -171,14 +171,15 @@ def update_post(
     return _response(post)
 
 
-@router.delete("/{post_id}", status_code=204)
+@router.delete("/{post_id}", status_code=204, response_class=Response)
 def delete_post(
     post_id: str,
     service: BlogService = Depends(get_blog_service),
     _: object = Depends(require_super_admin),
-) -> None:
+) -> Response:
     """Delete a blog article."""
     try:
         service.delete_post(post_id)
     except BlogPostNotFound as error:
         raise HTTPException(status_code=404, detail="Blog post not found.") from error
+    return Response(status_code=204)

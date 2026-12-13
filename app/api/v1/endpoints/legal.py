@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import Actor, get_db, require_permission
@@ -359,12 +360,12 @@ def create_legal_case_message(
     return _case_response(case, stored, messages)
 
 
-@router.delete("/legal-cases/{case_id}", status_code=204)
+@router.delete("/legal-cases/{case_id}", status_code=204, response_class=Response)
 def delete_legal_case(
     case_id: str,
     actor: Actor = Depends(require_permission("legal", "view")),
     db: Session = Depends(get_db),
-) -> None:
+) -> Response:
     """Delete a legal case (building-scoped for clients; any case for counsel)."""
     scope = _case_scope_client_id(actor)
     if scope is None and not _actor_is_legal_counsel(actor):
@@ -374,3 +375,5 @@ def delete_legal_case(
         service.delete_case(case_id, client_id=scope)
     except LegalCaseNotFound as error:
         raise HTTPException(status_code=404, detail="Legal case not found.") from error
+    return Response(status_code=204)
+

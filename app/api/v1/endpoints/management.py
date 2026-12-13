@@ -1,6 +1,7 @@
 """Platform management task and Gestión workspace endpoints."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import Actor, get_current_actor, require_permission
@@ -764,12 +765,12 @@ def submit_management_completion(
     return _task_response_from_snapshot(ticket, snapshot)
 
 
-@router.delete("/tasks/{task_id}", status_code=204)
+@router.delete("/tasks/{task_id}", status_code=204, response_class=Response)
 def delete_task(
     task_id: str,
     service: ManagementService = Depends(get_management_service),
     actor: Actor = Depends(require_permission("management", "create")),
-) -> None:
+) -> Response:
     """Remove a management ticket from the board."""
     try:
         existing = service.get_task(task_id)
@@ -782,3 +783,5 @@ def delete_task(
             detail="Topic-linked Gestión tasks cannot be deleted.",
         )
     service.delete_task(task_id)
+    return Response(status_code=204)
+

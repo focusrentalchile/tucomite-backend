@@ -1,6 +1,7 @@
 """End-to-end HTTP tests for session login and platform clients."""
 
 import uuid
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -232,3 +233,75 @@ def test_demo_building_users_exist_for_starter_roles() -> None:
     assert by_email["mayordomo@demo.tucomite.local"]["role_id"] == roles["caretaker"]
     assert by_email["residente@demo.tucomite.local"]["role_id"] == roles["resident"]
     assert "resident" in roles
+
+
+def test_password_recovery_flow_is_one_time() -> None:
+    email = f"recover.{uuid.uuid4().hex[:8]}@demo.local"
+    login_as_super_admin(client)
+    created = client.post(
+        "/api/v1/clients",
+        json={
+            "name": f"Recover {uuid.uuid4().hex[:6]}",
+            "email": email,
+            "password": SEED_PASSWORD,
+            "address": "Calle 2",
+            "responsible_name": "Recover User",
+            "license_starts_at": "2026-01-01",
+            "license_ends_at": "2027-01-01",
+        },
+    )
+    assert created.status_code == 201
+    client.post("/api/v1/auth/logout")
+
+    # Admin-created clients must change password first; clear that flag for this flow.
+    from app.core.database import SessionLocal
+    from app.models.access import UserModel
+    from dataclasses import replace
+    from app.repositories.access_repository import SqlAccessRepository
+
+    db = SessionLocal()
+    try:
+        access = SqlAccessRepository(db)
+        user = access.get_user_by_email(email)
+        assert user is not None
+        access.save_user(replace(user, must_change_password=False))
+        db.commit()
+    finally:
+        db.close()
+
+    unknown = client.post("/api/v1/auth/forgot-password", json={"email": "nobody@example.com"})
+    assert unknown.status_code == 204
+
+    with patch(
+        "app.api.v1.endpoints.auth.send_password_reset_email",
+        return_value=type("R", (), {"sent": True, "error": ""})(),
+    ):
+        requested = client.post("/api/v1/auth/forgot-password", json={"email": email})
+    assert requested.status_code == 204
+
+    db = SessionLocal()
+    try:
+        row = db.query(UserModel).filter(UserModel.email == email).one()
+        token = row.password_reset_token
+    finally:
+        db.close()
+    assert token
+
+    reset = client.post(
+        "/api/v1/auth/reset-password",
+        json={"token": token, "password": "claveNueva9", "password_confirm": "claveNueva9"},
+    )
+    assert reset.status_code == 204
+
+    reuse = client.post(
+        "/api/v1/auth/reset-password",
+        json={"token": token, "password": "otraClave9", "password_confirm": "otraClave9"},
+    )
+    assert reuse.status_code == 404
+    assert reuse.json()["detail"] == "invalid_reset_token"
+
+    old = client.post("/api/v1/auth/login", json={"email": email, "password": SEED_PASSWORD})
+    assert old.status_code == 401
+    fresh = client.post("/api/v1/auth/login", json={"email": email, "password": "claveNueva9"})
+    assert fresh.status_code == 200
+

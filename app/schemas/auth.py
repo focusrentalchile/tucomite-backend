@@ -44,3 +44,18 @@ class LoginResponse(BaseModel):
     must_change_password: bool = False
     avatar_url: str = ""
     identification_number: str = ""
+
+
+class ForgotPasswordRequest(BaseModel):
+    """Email used to start the password-recovery flow."""
+
+    email: str = Field(min_length=3, max_length=255)
+
+
+class ResetPasswordRequest(BaseModel):
+    """One-time recovery token plus the replacement password pair."""
+
+    token: str = Field(min_length=16, max_length=128)
+    password: str = Field(min_length=6, max_length=128)
+    password_confirm: str = Field(min_length=6, max_length=128)
+

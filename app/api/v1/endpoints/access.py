@@ -1,6 +1,7 @@
 """Access endpoints: catalog, roles, and users."""
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 
 from sqlalchemy.orm import Session
 
@@ -197,12 +198,12 @@ def set_permission(
     return _role_response(role)
 
 
-@router.delete("/roles/{role_id}", status_code=204)
+@router.delete("/roles/{role_id}", status_code=204, response_class=Response)
 def remove_role(
     role_id: str,
     service: RoleService = Depends(get_role_service),
     _: object = Depends(require_permission("roles", "delete")),
-) -> None:
+) -> Response:
     """Delete a building role and every user that holds it. System role stays."""
     try:
         service.delete_role(role_id)
@@ -210,6 +211,7 @@ def remove_role(
         raise HTTPException(status_code=404, detail="Role not found.") from error
     except ProtectedRole as error:
         raise HTTPException(status_code=409, detail="This role cannot be removed.") from error
+    return Response(status_code=204)
 
 
 @router.get("/users", response_model=UserListResponse)
@@ -334,13 +336,13 @@ def update_user(
     )
 
 
-@router.delete("/users/{user_id}", status_code=204)
+@router.delete("/users/{user_id}", status_code=204, response_class=Response)
 def delete_user(
     user_id: str,
     service: UserService = Depends(get_user_service),
     actor: Actor = Depends(require_permission("users", "delete")),
     db: Session = Depends(get_db),
-) -> None:
+) -> Response:
     """Delete a user. Only the building owner (users.delete) may remove people."""
     _, protected_ids = _scoped_users(service, actor, db)
     try:
@@ -349,3 +351,5 @@ def delete_user(
         raise HTTPException(status_code=404, detail="User not found.") from None
     except ProtectedUser:
         raise HTTPException(status_code=409, detail="The building admin cannot be deleted.") from None
+    return Response(status_code=204)
+

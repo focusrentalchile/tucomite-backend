@@ -5,7 +5,7 @@ import logging
 
 from sqlalchemy.orm import Session
 
-from app.domain.email_templates import TEMPLATE_CLIENT_ACTIVATION
+from app.domain.email_templates import TEMPLATE_CLIENT_ACTIVATION, TEMPLATE_PASSWORD_RESET
 from app.repositories.email_template_repository import SqlEmailTemplateRepository
 from app.repositories.platform_settings_repository import SqlPlatformSettingsRepository
 from app.services.email_service import (
@@ -132,3 +132,45 @@ def send_client_activation_email(
         sent,
         missing_template="No hay plantilla de activación de cuenta.",
     )
+
+
+def send_password_reset_email(
+    db: Session,
+    *,
+    to_email: str,
+    name: str,
+    reset_token: str,
+) -> InviteEmailResult:
+    """Recovery email with a one-time Crear nueva contraseña button."""
+    smtp, site_url, logo_url, service = _smtp_and_site(db)
+    invite_url = f"{site_url}/reset-password?token={reset_token}"
+    try:
+        sent = service.send_by_key(
+            template_key=TEMPLATE_PASSWORD_RESET,
+            to_email=to_email,
+            name=name,
+            invite_url=invite_url,
+            site_url=site_url,
+            logo_url=logo_url,
+            login_email=to_email,
+            smtp=smtp,
+            raise_on_error=True,
+        )
+    except EmailNotConfigured as error:
+        logger.warning("Password reset email skipped: SMTP is not configured (%s)", error)
+        return InviteEmailResult(sent=False, error="SMTP no está configurado en Ajustes de plataforma.")
+    except EmailSendError as error:
+        logger.warning("Password reset email failed for %s: %s", to_email, error)
+        return InviteEmailResult(
+            sent=False,
+            error=f"No se pudo enviar el correo ({error}). Revisa host/puerto SMTP.",
+        )
+    except Exception as error:  # noqa: BLE001
+        logger.exception("Unexpected password reset email failure for %s", to_email)
+        return InviteEmailResult(sent=False, error=str(error) or "Error desconocido al enviar el correo.")
+    return _as_invite_result(
+        to_email,
+        sent,
+        missing_template="No hay plantilla de recuperación de contraseña.",
+    )
+

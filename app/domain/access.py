@@ -48,6 +48,10 @@ class UserRecord:
     must_change_password: bool = False
     # One-time token for self-registration email activation. Set means login is blocked.
     activation_token: str | None = None
+    # One-time forgot-password token from the recovery email.
+    password_reset_token: str | None = None
+    # UTC ISO instant when the password-reset token stops being valid.
+    password_reset_expires_at: str | None = None
     # Optional profile photo as a data URL (or empty).
     avatar_url: str = ""
     # Chilean RUT for the person (normalized BODY-DV).

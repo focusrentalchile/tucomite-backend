@@ -10,6 +10,18 @@ from app.domain.access import ModuleDefinition, ModuleRecord, RoleRecord, UserRe
 from app.models.access import FunctionalityModel, ModuleModel, RoleModel, RolePermissionModel, UserModel
 
 
+
+
+def _parse_optional_utc(value: str | None) -> datetime | None:
+    """Parse an optional UTC ISO instant into a naive UTC datetime for MySQL."""
+    if not value:
+        return None
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+    return parsed
+
+
 class AccessRepository(Protocol):
     """Persistence port used by the access services."""
 
@@ -72,6 +84,9 @@ class AccessRepository(Protocol):
 
     def get_user_by_activation_token(self, token: str) -> UserRecord | None:
         """Return the user waiting to activate with this token, or None."""
+
+    def get_user_by_password_reset_token(self, token: str) -> UserRecord | None:
+        """Return the user with this forgot-password token, or None."""
 
 
 class SqlAccessRepository:
@@ -211,6 +226,8 @@ class SqlAccessRepository:
                 apartment_number=user.apartment_number,
                 must_change_password=bool(user.must_change_password),
                 activation_token=user.activation_token,
+                password_reset_token=user.password_reset_token,
+                password_reset_expires_at=_parse_optional_utc(user.password_reset_expires_at),
                 avatar_url=user.avatar_url or "",
                 rut=user.rut or "",
             ),
@@ -231,6 +248,8 @@ class SqlAccessRepository:
         row.apartment_number = user.apartment_number
         row.must_change_password = bool(user.must_change_password)
         row.activation_token = user.activation_token
+        row.password_reset_token = user.password_reset_token
+        row.password_reset_expires_at = _parse_optional_utc(user.password_reset_expires_at)
         row.avatar_url = user.avatar_url or ""
         row.rut = user.rut or ""
         self._session.flush()
@@ -470,6 +489,17 @@ class SqlAccessRepository:
             return None
         return self._user(row)
 
+    def get_user_by_password_reset_token(self, token: str) -> UserRecord | None:
+        cleaned = token.strip()
+        if not cleaned:
+            return None
+        row = self._session.scalar(
+            select(UserModel).where(UserModel.password_reset_token == cleaned),
+        )
+        if row is None:
+            return None
+        return self._user(row)
+
     def _insert_permissions(self, role: RoleRecord) -> None:
         for key in sorted(role.permissions):
             module_key, functionality_key = key.split(".", 1)
@@ -509,6 +539,12 @@ class SqlAccessRepository:
             ),
             must_change_password=bool(getattr(row, "must_change_password", False)),
             activation_token=getattr(row, "activation_token", None),
+            password_reset_token=getattr(row, "password_reset_token", None),
+            password_reset_expires_at=(
+                expires.replace(tzinfo=timezone.utc).isoformat()
+                if (expires := getattr(row, "password_reset_expires_at", None)) is not None
+                else None
+            ),
             avatar_url=getattr(row, "avatar_url", "") or "",
             rut=getattr(row, "rut", "") or "",
         )

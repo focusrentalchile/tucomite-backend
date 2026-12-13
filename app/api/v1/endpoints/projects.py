@@ -1,6 +1,7 @@
 """Project endpoints. Only committee members may use them."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import Actor, get_project_service, require_committee_member
@@ -129,14 +130,16 @@ def update_project(
     return _project_response(project, stored)
 
 
-@router.delete("/projects/{project_id}", status_code=204)
+@router.delete("/projects/{project_id}", status_code=204, response_class=Response)
 def delete_project(
     project_id: str,
     service: ProjectService = Depends(get_project_service),
     _: Actor = Depends(require_committee_member),
-) -> None:
+) -> Response:
     """Delete one project. Only committee members may delete."""
     try:
         service.delete_project(project_id)
     except ProjectNotFound as error:
         raise HTTPException(status_code=404, detail="Project not found.") from error
+    return Response(status_code=204)
+

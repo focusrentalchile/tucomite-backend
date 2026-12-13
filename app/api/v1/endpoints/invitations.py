@@ -1,6 +1,7 @@
 """Invitation endpoints for super admin, building owners, and public accept."""
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import Actor, get_current_actor, get_db, require_super_admin
@@ -140,12 +141,12 @@ def resend_invitation(
     return _response(record)
 
 
-@router.delete("/{invitation_id}", status_code=204)
+@router.delete("/{invitation_id}", status_code=204, response_class=Response)
 def delete_invitation(
     invitation_id: str,
     actor: Actor = Depends(get_current_actor),
     service: InvitationService = Depends(_service),
-) -> None:
+) -> Response:
     """Delete an invitation row."""
     if not actor.is_super_admin and "users.create" not in actor.permissions:
         raise HTTPException(status_code=403, detail="Forbidden.")
@@ -159,6 +160,7 @@ def delete_invitation(
         raise HTTPException(status_code=404, detail="Invitation not found.") from error
     except InvitationForbidden as error:
         raise HTTPException(status_code=403, detail="Forbidden.") from error
+    return Response(status_code=204)
 
 
 @router.get("/by-token/{token}", response_model=PublicInvitationResponse)

@@ -178,6 +178,8 @@ class ClientService:
             account_closed_at=admin.account_closed_at,
             must_change_password=True if password else admin.must_change_password,
             activation_token=admin.activation_token,
+            password_reset_token=admin.password_reset_token,
+            password_reset_expires_at=admin.password_reset_expires_at,
             avatar_url=admin.avatar_url,
             rut=cleaned_person_rut,
         )

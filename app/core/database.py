@@ -350,6 +350,40 @@ def init_database() -> None:
                         "ON `users` (`activation_token`)"
                     ),
                 )
+            has_password_reset_token = connection.execute(
+                text(
+                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                    "WHERE TABLE_SCHEMA = DATABASE() "
+                    "AND TABLE_NAME = 'users' AND COLUMN_NAME = 'password_reset_token'"
+                ),
+            ).scalar()
+            if not has_password_reset_token:
+                connection.execute(
+                    text(
+                        "ALTER TABLE users ADD COLUMN password_reset_token "
+                        "VARCHAR(128) NULL"
+                    ),
+                )
+                connection.execute(
+                    text(
+                        "CREATE UNIQUE INDEX ix_users_password_reset_token "
+                        "ON users (password_reset_token)"
+                    ),
+                )
+            has_password_reset_expires = connection.execute(
+                text(
+                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                    "WHERE TABLE_SCHEMA = DATABASE() "
+                    "AND TABLE_NAME = 'users' AND COLUMN_NAME = 'password_reset_expires_at'"
+                ),
+            ).scalar()
+            if not has_password_reset_expires:
+                connection.execute(
+                    text(
+                        "ALTER TABLE users ADD COLUMN password_reset_expires_at "
+                        "DATETIME NULL"
+                    ),
+                )
             has_avatar = connection.execute(
                 text(
                     "SELECT COUNT(*) FROM information_schema.COLUMNS "

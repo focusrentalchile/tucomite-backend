@@ -241,6 +241,8 @@ class UserService:
             account_closed_at=current.account_closed_at,
             must_change_password=True if password else current.must_change_password,
             activation_token=current.activation_token,
+            password_reset_token=current.password_reset_token,
+            password_reset_expires_at=current.password_reset_expires_at,
             avatar_url=current.avatar_url,
             rut=cleaned_rut,
         )

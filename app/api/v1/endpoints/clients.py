@@ -1,6 +1,7 @@
 """Platform client endpoints for the super admin."""
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_client_service, require_permission, require_super_admin
@@ -221,12 +222,12 @@ def renew_client_license(
     return _client_response(client, admin.email, responsible_rut=admin.rut)
 
 
-@router.delete("/{client_id}", status_code=204)
+@router.delete("/{client_id}", status_code=204, response_class=Response)
 def delete_client(
     client_id: str,
     service: ClientService = Depends(get_client_service),
     _: object = Depends(require_super_admin),
-) -> None:
+) -> Response:
     """Delete a client and every user that belongs to it (super admin)."""
     from sqlalchemy.exc import IntegrityError
 
@@ -240,3 +241,5 @@ def delete_client(
             status_code=409,
             detail="No se pudo eliminar el cliente porque aún tiene datos relacionados.",
         ) from error
+    return Response(status_code=204)
+

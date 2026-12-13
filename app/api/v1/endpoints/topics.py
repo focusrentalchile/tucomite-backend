@@ -6,6 +6,7 @@ import logging
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
@@ -859,14 +860,14 @@ def move_topic(
     )
 
 
-@router.delete("/topics/{topic_id}", status_code=204)
+@router.delete("/topics/{topic_id}", status_code=204, response_class=Response)
 def delete_topic(
     topic_id: str,
     service: TopicService = Depends(get_topic_service),
     actor: Actor = Depends(require_permission("matters", "create")),
     _: Actor = Depends(require_committee_member),
     db: Session = Depends(get_db),
-) -> None:
+) -> Response:
     """Passively archive one open topic and notify the client and committee."""
     topic = SqlTopicRepository(db).get_topic(topic_id)
     if topic is None:
@@ -889,6 +890,7 @@ def delete_topic(
         client_id=actor.client_id or topic.client_id,
         actor_name=actor_name,
     )
+    return Response(status_code=204)
 
 
 @router.post("/topics/{topic_id}/votes", response_model=CastVoteResponse)
@@ -1060,14 +1062,14 @@ def mark_opinions_seen(
     return SeenOpinionsResponse(topic_id=topic_id, last_seen_at=seen_at)
 
 
-@router.delete("/topics/{topic_id}/opinions/{opinion_id}", status_code=204)
+@router.delete("/topics/{topic_id}/opinions/{opinion_id}", status_code=204, response_class=Response)
 def delete_opinion(
     topic_id: str,
     opinion_id: str,
     service: TopicService = Depends(get_topic_service),
     actor: Actor = Depends(require_permission("matters", "comment")),
     _: Actor = Depends(require_committee_member),
-) -> None:
+) -> Response:
     """Delete one opinion written by the signed-in person."""
     try:
         service.delete_opinion(topic_id, opinion_id, actor.user_id)
@@ -1077,6 +1079,7 @@ def delete_opinion(
         raise HTTPException(status_code=409, detail="Closed topics are read-only for opinions.") from error
     except PermissionError as error:
         raise HTTPException(status_code=403, detail=str(error)) from error
+    return Response(status_code=204)
 
 
 @router.post("/topics/{topic_id}/completion", response_model=SubmitCompletionResponse)

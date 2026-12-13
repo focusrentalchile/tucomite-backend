@@ -1,6 +1,7 @@
 """Building wall and sales feed endpoints."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import Actor, get_current_actor, get_db
@@ -90,12 +91,12 @@ def create_building_wall_post(
     return _post_response(created)
 
 
-@router.delete("/posts/{post_id}", status_code=204)
+@router.delete("/posts/{post_id}", status_code=204, response_class=Response)
 def delete_building_wall_post(
     post_id: str,
     actor: Actor = Depends(get_current_actor),
     service: BuildingWallService = Depends(get_building_wall_service),
-) -> None:
+) -> Response:
     """Delete an owned wall or sales post."""
     if not actor.client_id and not actor.is_super_admin:
         raise HTTPException(status_code=403, detail="Forbidden.")
@@ -110,3 +111,5 @@ def delete_building_wall_post(
         raise HTTPException(status_code=404, detail="Post not found.") from error
     except PermissionError as error:
         raise HTTPException(status_code=403, detail="Forbidden.") from error
+    return Response(status_code=204)
+

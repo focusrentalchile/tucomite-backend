@@ -1,8 +1,11 @@
 """Session sign-in and sign-out."""
 
 from dataclasses import replace
+import secrets
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import SESSION_USER_KEY, Actor, get_current_actor
@@ -11,7 +14,15 @@ from app.domain.access import UserRecord
 from app.domain.license import evaluate_license
 from app.repositories.access_repository import SqlAccessRepository
 from app.repositories.client_repository import SqlClientRepository
-from app.schemas.auth import ActivateAccountRequest, ChangePasswordRequest, LoginRequest, LoginResponse
+from app.schemas.auth import (
+    ActivateAccountRequest,
+    ChangePasswordRequest,
+    ForgotPasswordRequest,
+    LoginRequest,
+    LoginResponse,
+    ResetPasswordRequest,
+)
+from app.services.onboarding_email import send_password_reset_email
 from app.services.committee_access import ensure_committee_access, is_listed_committee_member
 from app.utils.passwords import hash_password, verify_password
 
@@ -99,10 +110,11 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)) -
     )
 
 
-@router.post("/logout", status_code=204)
-def logout(request: Request) -> None:
+@router.post("/logout", status_code=204, response_class=Response)
+def logout(request: Request) -> Response:
     """Clear the session cookie."""
     request.session.clear()
+    return Response(status_code=204)
 
 
 @router.post("/activate", response_model=LoginResponse)
@@ -213,3 +225,80 @@ def read_session(
         is_committee_member=is_listed_committee_member(db, user.id),
         client=client,
     )
+
+
+PASSWORD_RESET_TTL = timedelta(hours=1)
+
+
+@router.post("/forgot-password", status_code=204, response_class=Response)
+def forgot_password(body: ForgotPasswordRequest, db: Session = Depends(get_db)) -> Response:
+    """Send a one-time recovery link when the email matches an active account."""
+    access = SqlAccessRepository(db)
+    email = body.email.strip().lower()
+    candidates = [
+        item
+        for item in access.list_users_by_email(email)
+        if not item.account_closed_at and not item.activation_token
+    ]
+    if not candidates:
+        return Response(status_code=204)
+
+    token = secrets.token_urlsafe(32)
+    expires_at = (datetime.now(timezone.utc) + PASSWORD_RESET_TTL).isoformat().replace("+00:00", "Z")
+    target = candidates[0]
+    for item in candidates:
+        cleared = replace(item, password_reset_token=None, password_reset_expires_at=None)
+        if item.id == target.id:
+            cleared = replace(
+                item,
+                password_reset_token=token,
+                password_reset_expires_at=expires_at,
+            )
+        access.save_user(cleared)
+
+    result = send_password_reset_email(
+        db,
+        to_email=email,
+        name=target.full_name,
+        reset_token=token,
+    )
+    if not result.sent:
+        raise HTTPException(status_code=503, detail=result.error or "email_send_failed")
+    return Response(status_code=204)
+
+
+@router.post("/reset-password", status_code=204, response_class=Response)
+def reset_password(body: ResetPasswordRequest, db: Session = Depends(get_db)) -> Response:
+    """Replace the password with a one-time recovery token and invalidate the token."""
+    if body.password != body.password_confirm:
+        raise HTTPException(status_code=422, detail="Passwords do not match.")
+    access = SqlAccessRepository(db)
+    user = access.get_user_by_password_reset_token(body.token)
+    if user is None:
+        raise HTTPException(status_code=404, detail="invalid_reset_token")
+    if user.account_closed_at:
+        raise HTTPException(status_code=403, detail="account_closed")
+    if not user.password_reset_expires_at:
+        raise HTTPException(status_code=404, detail="invalid_reset_token")
+    expires = datetime.fromisoformat(user.password_reset_expires_at.replace("Z", "+00:00"))
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    if expires < datetime.now(timezone.utc):
+        access.save_user(replace(user, password_reset_token=None, password_reset_expires_at=None))
+        raise HTTPException(status_code=410, detail="expired_reset_token")
+
+    new_hash = hash_password(body.password)
+    for item in access.list_users_by_email(user.email):
+        if item.account_closed_at:
+            continue
+        access.save_user(
+            replace(
+                item,
+                password_hash=new_hash,
+                must_change_password=False,
+                password_reset_token=None,
+                password_reset_expires_at=None,
+            ),
+        )
+    return Response(status_code=204)
+

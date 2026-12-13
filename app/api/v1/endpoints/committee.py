@@ -1,6 +1,7 @@
 """Committee membership endpoints."""
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
@@ -78,14 +79,16 @@ def add_committee_member(
     return _member_response(member)
 
 
-@router.delete("/committee/members/{user_id}", status_code=204)
+@router.delete("/committee/members/{user_id}", status_code=204, response_class=Response)
 def remove_committee_member(
     user_id: str,
     service: CommitteeService = Depends(get_committee_service),
     _: object = Depends(require_permission("users", "create")),
-) -> None:
+) -> Response:
     """Remove one user from the committee."""
     try:
         service.remove_member(user_id)
     except CommitteeMemberNotFound as error:
         raise HTTPException(status_code=404, detail="Committee member not found.") from error
+    return Response(status_code=204)
+

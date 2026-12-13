@@ -1,6 +1,7 @@
 """Platform support ticket endpoints."""
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import Actor, get_current_actor, get_db, require_permission, require_super_admin
@@ -228,12 +229,12 @@ def update_support_ticket_status(
     return _ticket_response(updated)
 
 
-@router.delete("/tickets/{ticket_id}", status_code=204)
+@router.delete("/tickets/{ticket_id}", status_code=204, response_class=Response)
 def delete_support_ticket(
     ticket_id: str,
     actor: Actor = Depends(get_current_actor),
     service: SupportService = Depends(get_support_service),
-) -> None:
+) -> Response:
     """Delete a ticket owned by the actor (or any ticket if super admin)."""
     try:
         service.delete_ticket(
@@ -245,6 +246,7 @@ def delete_support_ticket(
         raise HTTPException(status_code=404, detail="Support ticket not found.") from error
     except PermissionError as error:
         raise HTTPException(status_code=403, detail="Forbidden.") from error
+    return Response(status_code=204)
 
 
 @router.post("/tickets/{ticket_id}/replies", response_model=SupportTicketResponse, status_code=201)
