@@ -115,6 +115,7 @@ def send_html_email(
     subject: str,
     html_body: str,
     smtp: SmtpDeliveryConfig | None = None,
+    attachments: list[tuple[str, bytes, str]] | None = None,
 ) -> None:
     """Send one HTML email through configured SMTP.
 
@@ -130,6 +131,16 @@ def send_html_email(
     message["To"] = to_email
     message.set_content("Abre este correo en un cliente que soporte HTML para ver la respuesta.")
     message.add_alternative(html_body, subtype="html")
+    for filename, payload, mime_type in attachments or []:
+        maintype, _, subtype = (mime_type or "application/octet-stream").partition("/")
+        if not subtype:
+            maintype, subtype = "application", "octet-stream"
+        message.add_attachment(
+            payload,
+            maintype=maintype,
+            subtype=subtype,
+            filename=filename,
+        )
     try:
         if cfg.port == 465:
             with smtplib.SMTP_SSL(cfg.host, cfg.port, timeout=30) as server:
@@ -145,3 +156,4 @@ def send_html_email(
             server.send_message(message)
     except Exception as error:  # noqa: BLE001 — surface SMTP failures as domain error
         raise EmailSendError(str(error)) from error
+

@@ -48,6 +48,7 @@ def test_v1_router_includes_health_path() -> None:
     assert "/auth/activate" in paths
     assert "/auth/forgot-password" in paths
     assert "/auth/reset-password" in paths
+    assert "/auth/reset-password/status" in paths
     assert "/management/workspace/imports" in paths
     assert "/management/workspace/imports/{import_id}/approve" in paths
     assert "/management/workspace/imports/{import_id}/reject" in paths
@@ -69,6 +70,7 @@ def test_v1_router_includes_health_path() -> None:
     assert "/legal-cases/{case_id}/open" in paths
     assert "/legal-cases/{case_id}/messages" in paths
     assert "/legal-settings" in paths
+    assert "/insurance/quotes" in paths
     assert "/support/types" in paths
     assert "/support/tickets" in paths
     assert "/support/tickets/{ticket_id}" in paths
@@ -96,3 +98,4 @@ def test_cors_allows_frontend_and_admin() -> None:
     assert "http://127.0.0.1:5174" in settings.cors_origins
     assert "https://tucomite.cl" in settings.cors_origins
     assert "https://tucomite-admin.web.app" in settings.cors_origins
+

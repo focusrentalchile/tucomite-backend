@@ -7,3 +7,5 @@ pymysql==1.1.2
 cryptography==46.0.3
 itsdangerous==2.2.0
 reportlab==4.4.3
+
+python-multipart>=0.0.9

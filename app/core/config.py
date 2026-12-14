@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     contact_notify_emails: str = (
         "ricardo@tucomite.cl,hola@tucomite.cl,javier@tucomite.cl"
     )
+    insurance_notify_emails: str = (
+        "Focusrentalchile@gmail.com,Javier@tucomite.cl"
+    )
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
