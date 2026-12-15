@@ -11,6 +11,7 @@ from app.repositories.access_repository import SqlAccessRepository
 from app.repositories.account_repository import SqlAccountClosureRepository
 from app.repositories.client_repository import SqlClientRepository
 from app.repositories.client_settings_repository import SqlClientSettingsRepository
+from app.repositories.client_type_repository import SqlClientTypeRepository
 from app.repositories.committee_repository import SqlCommitteeRepository
 from app.repositories.period_repository import SqlPeriodRepository
 from app.repositories.project_repository import SqlProjectRepository
@@ -56,7 +57,11 @@ def get_user_service(db: Session = Depends(get_db)) -> UserService:
 
 def get_client_service(db: Session = Depends(get_db)) -> ClientService:
     """Build a client service bound to the request session."""
-    return ClientService(SqlClientRepository(db), SqlAccessRepository(db))
+    return ClientService(
+        SqlClientRepository(db),
+        SqlAccessRepository(db),
+        SqlClientTypeRepository(db),
+    )
 
 
 def get_topic_service(db: Session = Depends(get_db)) -> TopicService:

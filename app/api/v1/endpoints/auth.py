@@ -267,6 +267,21 @@ def forgot_password(body: ForgotPasswordRequest, db: Session = Depends(get_db)) 
     return Response(status_code=204)
 
 
+@router.get("/reset-password/status")
+def reset_password_status(token: str, db: Session = Depends(get_db)) -> dict[str, bool]:
+    """Return whether a recovery token is still usable without consuming it."""
+    access = SqlAccessRepository(db)
+    user = access.get_user_by_password_reset_token(token)
+    if user is None or user.account_closed_at or not user.password_reset_expires_at:
+        return {"valid": False}
+    expires = datetime.fromisoformat(user.password_reset_expires_at.replace("Z", "+00:00"))
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    if expires < datetime.now(timezone.utc):
+        return {"valid": False}
+    return {"valid": True}
+
+
 @router.post("/reset-password", status_code=204, response_class=Response)
 def reset_password(body: ResetPasswordRequest, db: Session = Depends(get_db)) -> Response:
     """Replace the password with a one-time recovery token and invalidate the token."""
@@ -284,8 +299,12 @@ def reset_password(body: ResetPasswordRequest, db: Session = Depends(get_db)) ->
     if expires.tzinfo is None:
         expires = expires.replace(tzinfo=timezone.utc)
     if expires < datetime.now(timezone.utc):
-        access.save_user(replace(user, password_reset_token=None, password_reset_expires_at=None))
+        access.clear_password_reset_tokens_for_email(user.email)
         raise HTTPException(status_code=410, detail="expired_reset_token")
+
+    # Burn the one-time token before writing the new password so the link cannot be reused.
+    access.clear_password_reset_tokens_for_email(user.email)
+    db.flush()
 
     new_hash = hash_password(body.password)
     for item in access.list_users_by_email(user.email):

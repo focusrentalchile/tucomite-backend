@@ -60,6 +60,7 @@ def init_database() -> None:
     from app.models import topics as topic_models  # noqa: F401
     from app.models import agreements as agreement_models  # noqa: F401 — required for create_all
     from app.models import client_settings as client_settings_models  # noqa: F401
+    from app.models import client_types as client_types_models  # noqa: F401
     from app.models import account as account_models  # noqa: F401
     from app.models import platform_settings as platform_settings_models  # noqa: F401
     from app.models import legal_settings as legal_settings_models  # noqa: F401
@@ -140,6 +141,85 @@ def init_database() -> None:
                 ).scalar()
                 if not has_column:
                     connection.execute(text(ddl))
+            client_types_exist = connection.execute(
+                text(
+                    "SELECT COUNT(*) FROM information_schema.TABLES "
+                    "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'client_types'"
+                ),
+            ).scalar()
+            if not client_types_exist:
+                connection.execute(
+                    text(
+                        "CREATE TABLE `client_types` ("
+                        "`client_type_id` VARCHAR(36) NOT NULL, "
+                        "`client_type` VARCHAR(80) NOT NULL, "
+                        "`created_at` DATETIME NULL, "
+                        "`updated_at` DATETIME NULL, "
+                        "PRIMARY KEY (`client_type_id`), "
+                        "UNIQUE KEY `uq_client_types_client_type` (`client_type`)"
+                        ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+                    ),
+                )
+            connection.execute(
+                text(
+                    "INSERT IGNORE INTO `client_types` "
+                    "(`client_type_id`, `client_type`, `created_at`, `updated_at`) VALUES "
+                    "('residential', 'residential', UTC_TIMESTAMP(), UTC_TIMESTAMP()), "
+                    "('multifamily', 'multifamily', UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+                ),
+            )
+            has_client_type_id = connection.execute(
+                text(
+                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                    "WHERE TABLE_SCHEMA = DATABASE() "
+                    "AND TABLE_NAME = 'clients' AND COLUMN_NAME = 'client_type_id'"
+                ),
+            ).scalar()
+            if not has_client_type_id:
+                connection.execute(
+                    text(
+                        "ALTER TABLE `clients` "
+                        "ADD COLUMN `client_type_id` VARCHAR(36) NOT NULL DEFAULT 'residential'"
+                    ),
+                )
+                connection.execute(
+                    text("UPDATE `clients` SET `client_type_id` = 'residential' WHERE `client_type_id` IS NULL OR `client_type_id` = ''"),
+                )
+            has_client_type_fk = connection.execute(
+                text(
+                    "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS "
+                    "WHERE TABLE_SCHEMA = DATABASE() "
+                    "AND TABLE_NAME = 'clients' "
+                    "AND CONSTRAINT_NAME = 'fk_clients_client_type_id' "
+                    "AND CONSTRAINT_TYPE = 'FOREIGN KEY'"
+                ),
+            ).scalar()
+            if not has_client_type_fk:
+                try:
+                    connection.execute(
+                        text(
+                            "ALTER TABLE `clients` "
+                            "ADD CONSTRAINT `fk_clients_client_type_id` "
+                            "FOREIGN KEY (`client_type_id`) REFERENCES `client_types` (`client_type_id`)"
+                        ),
+                    )
+                except Exception:
+                    # Older MySQL / partial deploys: column still works without the named FK.
+                    pass
+            has_client_type_index = connection.execute(
+                text(
+                    "SELECT COUNT(*) FROM information_schema.STATISTICS "
+                    "WHERE TABLE_SCHEMA = DATABASE() "
+                    "AND TABLE_NAME = 'clients' AND INDEX_NAME = 'ix_clients_client_type_id'"
+                ),
+            ).scalar()
+            if not has_client_type_index:
+                try:
+                    connection.execute(
+                        text("CREATE INDEX `ix_clients_client_type_id` ON `clients` (`client_type_id`)"),
+                    )
+                except Exception:
+                    pass
         blog_exist = connection.execute(
             text(
                 "SELECT COUNT(*) FROM information_schema.TABLES "
@@ -755,8 +835,10 @@ def init_database() -> None:
     session = SessionLocal()
     try:
         from app.repositories.client_repository import SqlClientRepository
+        from app.repositories.client_type_repository import SqlClientTypeRepository
 
         bootstrap_access(SqlAccessRepository(session), access_catalog, SqlClientRepository(session))
+        SqlClientTypeRepository(session).ensure_default_types()
         ensure_topic_statuses(SqlTopicRepository(session))
         ensure_topic_priorities(session)
         SqlMessageRepository(session).ensure_default_types()

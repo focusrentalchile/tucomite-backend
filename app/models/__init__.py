@@ -1,6 +1,6 @@
 """SQLAlchemy models."""
 
-from app.models.access import FunctionalityModel, ModuleModel, RoleModel, RolePermissionModel, UserModel
+from app.models.access import ClientModel, FunctionalityModel, ModuleModel, RoleModel, RolePermissionModel, UserModel
 from app.models.agreements import AgreementModel
 from app.models.blog import BlogPostModel
 from app.models.building_wall import BuildingWallPostModel
@@ -10,6 +10,7 @@ from app.models.legal import LegalCaseAttachmentModel, LegalCaseMessageModel, Le
 from app.models.legal_settings import LegalSettingsModel
 from app.models.account import AccountClosureRequestModel
 from app.models.client_settings import ClientSettingsModel
+from app.models.client_types import ClientTypeModel
 from app.models.management import (
     ManagementAttachmentModel,
     ManagementMessageModel,
@@ -39,7 +40,9 @@ from app.models.topics import (
 __all__ = [
     "AccountClosureRequestModel",
     "AgreementModel",
+    "ClientModel",
     "ClientSettingsModel",
+    "ClientTypeModel",
     "ManagementAttachmentModel",
     "BlogPostModel",
     "BuildingWallPostModel",

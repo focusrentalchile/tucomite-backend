@@ -12,12 +12,15 @@ from app.repositories.access_repository import SqlAccessRepository
 from app.schemas.clients import (
     ClientListResponse,
     ClientResponse,
+    ClientTypeListResponse,
+    ClientTypeResponse,
     CreateClientRequest,
     UpdateClientRequest,
 )
 from app.services.client_service import (
     ClientNotFound,
     ClientService,
+    ClientTypeNotFound,
     DuplicateClientName,
     LicenseStillActive,
 )
@@ -44,6 +47,8 @@ def _client_response(
         responsible_name=getattr(client, "responsible_name", "") or "",
         responsible_rut=responsible_rut or "",
         building_rut=getattr(client, "building_rut", "") or "",
+        client_type_id=getattr(client, "client_type_id", "residential") or "residential",
+        client_type=getattr(client, "client_type", "residential") or "residential",
         license_starts_at=client.license_starts_at,
         license_ends_at=client.license_ends_at,
         license_status=license.status,
@@ -72,6 +77,7 @@ def _create_client_account(
             responsible_name=body.responsible_name,
             responsible_rut=body.responsible_rut,
             building_rut=body.building_rut,
+            client_type_id=body.client_type_id,
             must_change_password=send_temporary_password_email,
             require_activation=require_activation,
         )
@@ -79,6 +85,8 @@ def _create_client_account(
         raise HTTPException(status_code=409, detail="Client name already exists.") from None
     except DuplicateEmail:
         raise HTTPException(status_code=409, detail="Email already registered.") from None
+    except ClientTypeNotFound:
+        raise HTTPException(status_code=422, detail="Unknown client type.") from None
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     if require_activation:
@@ -121,6 +129,24 @@ def _create_client_account(
         email_sent=invite.sent,
         email_error=invite.error or None,
     )
+
+
+@router.get("/types", response_model=ClientTypeListResponse)
+def list_client_types(
+    service: ClientService = Depends(get_client_service),
+    _: object = Depends(require_permission("clients", "view")),
+) -> ClientTypeListResponse:
+    """Return residential and multifamily catalog rows for the create form."""
+    items = [
+        ClientTypeResponse(
+            client_type_id=item.client_type_id,
+            client_type=item.client_type,
+            created_at=item.created_at,
+            updated_at=item.updated_at,
+        )
+        for item in service.list_client_types()
+    ]
+    return ClientTypeListResponse(items=items)
 
 
 @router.get("", response_model=ClientListResponse)
@@ -186,6 +212,7 @@ def update_client(
             responsible_name=body.responsible_name,
             responsible_rut=body.responsible_rut,
             building_rut=body.building_rut,
+            client_type_id=body.client_type_id,
         )
     except ClientNotFound:
         raise HTTPException(status_code=404, detail="Client not found.") from None
@@ -193,6 +220,8 @@ def update_client(
         raise HTTPException(status_code=409, detail="Client name already exists.") from None
     except DuplicateEmail:
         raise HTTPException(status_code=409, detail="Email already registered.") from None
+    except ClientTypeNotFound:
+        raise HTTPException(status_code=422, detail="Unknown client type.") from None
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     return _client_response(client, admin.email, responsible_rut=admin.rut)

@@ -59,6 +59,16 @@ class UserRecord:
 
 
 @dataclass(frozen=True)
+class ClientTypeRecord:
+    """Catalog row for residential / multifamily (and future) client kinds."""
+
+    client_type_id: str
+    client_type: str
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+@dataclass(frozen=True)
 class ClientRecord:
     """A building client managed by the platform super admin."""
 
@@ -72,6 +82,8 @@ class ClientRecord:
     logo_url: str = ""
     # Chilean RUT of the building / community (normalized BODY-DV).
     building_rut: str = ""
+    client_type_id: str = "residential"
+    client_type: str = "residential"
 
 
 

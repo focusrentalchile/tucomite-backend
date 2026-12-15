@@ -75,6 +75,13 @@ class ClientModel(Base):
     license_ends_at: Mapped[date | None] = mapped_column(Date, nullable=True)
     logo_url: Mapped[str] = mapped_column(MEDIUMTEXT().with_variant(Text(), "sqlite"), default="")
     building_rut: Mapped[str] = mapped_column(String(20), default="")
+    client_type_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("client_types.client_type_id"),
+        nullable=False,
+        default="residential",
+        index=True,
+    )
 
 
 class UserModel(Base):

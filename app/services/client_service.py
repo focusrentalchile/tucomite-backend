@@ -11,8 +11,10 @@ from app.domain.access import (
     UnknownRole,
     UserRecord,
 )
+from app.models.client_types import RESIDENTIAL_CLIENT_TYPE_ID
 from app.repositories.access_repository import AccessRepository
 from app.repositories.client_repository import ClientRepository
+from app.repositories.client_type_repository import ClientTypeRepository
 from app.utils.passwords import hash_password
 from app.utils.rut import InvalidRut, normalize_rut
 
@@ -27,6 +29,10 @@ class ClientNotFound(Exception):
     """Raised when a client id does not exist."""
 
 
+class ClientTypeNotFound(Exception):
+    """Raised when a client_type_id is unknown."""
+
+
 class LicenseStillActive(Exception):
     """Raised when renewing a client whose license has not ended yet."""
 
@@ -38,9 +44,15 @@ class LicenseStillActive(Exception):
 class ClientService:
     """Creates, updates, and deletes clients and their owner account."""
 
-    def __init__(self, clients: ClientRepository, access: AccessRepository) -> None:
+    def __init__(
+        self,
+        clients: ClientRepository,
+        access: AccessRepository,
+        client_types: ClientTypeRepository | None = None,
+    ) -> None:
         self._clients = clients
         self._access = access
+        self._client_types = client_types
 
     def list_clients(self) -> list[ClientRecord]:
         """Return every client."""
@@ -52,6 +64,22 @@ class ClientService:
         if client is None:
             raise ClientNotFound(client_id)
         return client
+
+    def list_client_types(self) -> list:
+        """Return the residential / multifamily catalog for the create form."""
+        if self._client_types is None:
+            return []
+        return self._client_types.list_types()
+
+    def _resolved_client_type(self, client_type_id: str | None) -> tuple[str, str]:
+        type_id = (client_type_id or RESIDENTIAL_CLIENT_TYPE_ID).strip() or RESIDENTIAL_CLIENT_TYPE_ID
+        if self._client_types is None:
+            return type_id, type_id
+        self._client_types.ensure_default_types()
+        found = self._client_types.get_type(type_id)
+        if found is None:
+            raise ClientTypeNotFound(type_id)
+        return found.client_type_id, found.client_type
 
     def create_client(
         self,
@@ -65,6 +93,7 @@ class ClientService:
         *,
         responsible_rut: str = "",
         building_rut: str = "",
+        client_type_id: str = RESIDENTIAL_CLIENT_TYPE_ID,
         must_change_password: bool = False,
         require_activation: bool = False,
     ) -> tuple[ClientRecord, UserRecord]:
@@ -80,6 +109,7 @@ class ClientService:
         starts, ends = self._validated_license(license_starts_at, license_ends_at)
         if self._clients.get_client_by_name(cleaned_name) is not None:
             raise DuplicateClientName(cleaned_name)
+        resolved_type_id, resolved_type_key = self._resolved_client_type(client_type_id)
 
         normalized = email.strip().lower()
         self._release_email_if_orphaned(normalized)
@@ -122,6 +152,8 @@ class ClientService:
             license_starts_at=starts,
             license_ends_at=ends,
             building_rut=cleaned_building_rut,
+            client_type_id=resolved_type_id,
+            client_type=resolved_type_key,
         )
         self._clients.add_client(client)
         return client, user
@@ -139,6 +171,7 @@ class ClientService:
         *,
         responsible_rut: str = "",
         building_rut: str = "",
+        client_type_id: str | None = None,
     ) -> tuple[ClientRecord, UserRecord]:
         """Update a client name, license, and building-owner credentials."""
         client = self.get_client(client_id)
@@ -154,6 +187,9 @@ class ClientService:
         existing = self._clients.get_client_by_name(cleaned_name)
         if existing is not None and existing.id != client_id:
             raise DuplicateClientName(cleaned_name)
+        resolved_type_id, resolved_type_key = self._resolved_client_type(
+            client_type_id if client_type_id is not None else client.client_type_id,
+        )
 
         admin = self._access.get_user(client.admin_user_id)
         if admin is None:
@@ -194,6 +230,8 @@ class ClientService:
             license_ends_at=ends,
             logo_url=client.logo_url,
             building_rut=cleaned_building_rut,
+            client_type_id=resolved_type_id,
+            client_type=resolved_type_key,
         )
         self._clients.save_client(updated)
         return updated, updated_admin
@@ -230,6 +268,9 @@ class ClientService:
             license_starts_at=starts.isoformat(),
             license_ends_at=new_ends.isoformat(),
             logo_url=client.logo_url,
+            building_rut=client.building_rut,
+            client_type_id=client.client_type_id,
+            client_type=client.client_type,
         )
         self._clients.save_client(updated)
         return updated, admin

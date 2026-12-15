@@ -8,6 +8,11 @@ from sqlalchemy.orm import Session
 
 from app.domain.access import ClientRecord
 from app.models.access import ClientModel
+from app.models.client_types import (
+    RESIDENTIAL_CLIENT_TYPE_ID,
+    RESIDENTIAL_CLIENT_TYPE_KEY,
+    ClientTypeModel,
+)
 
 
 def _day(value: date | None) -> str | None:
@@ -65,6 +70,7 @@ class SqlClientRepository:
         return self._client(row)
 
     def add_client(self, client: ClientRecord) -> None:
+        type_id = (client.client_type_id or RESIDENTIAL_CLIENT_TYPE_ID).strip() or RESIDENTIAL_CLIENT_TYPE_ID
         self._session.add(
             ClientModel(
                 id=client.id,
@@ -76,6 +82,7 @@ class SqlClientRepository:
                 license_ends_at=_parse_day(client.license_ends_at),
                 logo_url=client.logo_url or "",
                 building_rut=client.building_rut or "",
+                client_type_id=type_id,
             ),
         )
         self._session.flush()
@@ -92,6 +99,9 @@ class SqlClientRepository:
         row.license_ends_at = _parse_day(client.license_ends_at)
         row.logo_url = client.logo_url or ""
         row.building_rut = client.building_rut or ""
+        row.client_type_id = (
+            (client.client_type_id or RESIDENTIAL_CLIENT_TYPE_ID).strip() or RESIDENTIAL_CLIENT_TYPE_ID
+        )
         self._session.flush()
 
     def delete_client(self, client_id: str) -> None:
@@ -102,6 +112,8 @@ class SqlClientRepository:
         self._session.flush()
 
     def _client(self, row: ClientModel) -> ClientRecord:
+        type_id = getattr(row, "client_type_id", None) or RESIDENTIAL_CLIENT_TYPE_ID
+        type_row = self._session.get(ClientTypeModel, type_id)
         return ClientRecord(
             id=row.id,
             name=row.name,
@@ -112,4 +124,6 @@ class SqlClientRepository:
             license_ends_at=_day(getattr(row, "license_ends_at", None)),
             logo_url=getattr(row, "logo_url", "") or "",
             building_rut=getattr(row, "building_rut", "") or "",
+            client_type_id=type_id,
+            client_type=(type_row.client_type if type_row is not None else RESIDENTIAL_CLIENT_TYPE_KEY),
         )

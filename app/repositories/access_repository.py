@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from typing import Protocol
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.domain.access import ModuleDefinition, ModuleRecord, RoleRecord, UserRecord, permission_key
@@ -87,6 +87,9 @@ class AccessRepository(Protocol):
 
     def get_user_by_password_reset_token(self, token: str) -> UserRecord | None:
         """Return the user with this forgot-password token, or None."""
+
+    def clear_password_reset_tokens_for_email(self, email: str) -> None:
+        """Invalidate every password-reset token for this email."""
 
 
 class SqlAccessRepository:
@@ -499,6 +502,17 @@ class SqlAccessRepository:
         if row is None:
             return None
         return self._user(row)
+
+    def clear_password_reset_tokens_for_email(self, email: str) -> None:
+        cleaned = email.strip().lower()
+        if not cleaned:
+            return
+        self._session.execute(
+            update(UserModel)
+            .where(UserModel.email == cleaned)
+            .values(password_reset_token=None, password_reset_expires_at=None),
+        )
+        self._session.flush()
 
     def _insert_permissions(self, role: RoleRecord) -> None:
         for key in sorted(role.permissions):
