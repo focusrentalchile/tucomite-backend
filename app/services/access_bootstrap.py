@@ -72,6 +72,18 @@ STARTER_ROLES: dict[str, frozenset[str]] = {
             "notifications.receive",
         }
     ),
+    # Same Gestión tools as administrator; assignable (administrator is a singleton).
+    "admin_assistant": frozenset(
+        {
+            "agreements.view",
+            "management.view",
+            "management.create",
+            "management.reply",
+            "management.update",
+            "messages.manage",
+            "notifications.receive",
+        }
+    ),
     # On-site building caretaker (Spanish UI: Mayordomo) — same tools as administrator.
     "caretaker": frozenset(
         {
@@ -106,10 +118,6 @@ STARTER_ROLES: dict[str, frozenset[str]] = {
     ),
     # Building owner. Full building tools except Gestión (administrators only).
     "client": CLIENT_PERMISSIONS,
-    # Same tools as client except voting; assignable (the owner role itself is not).
-    "admin_assistant": frozenset(
-        permission for permission in CLIENT_PERMISSIONS if permission != "agreements.vote"
-    ),
     # Multifamily owner (invited by super admin). Inicio, Aprobaciones, Usuarios e Invitaciones.
     "owner": frozenset(
         {
