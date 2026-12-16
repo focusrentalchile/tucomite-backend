@@ -54,7 +54,10 @@ def test_invitation_status_prefers_registered_then_opened() -> None:
 
 
 def test_assignable_invite_roles_exclude_legal() -> None:
-    from app.services.invitation_service import ASSIGNABLE_INVITE_ROLES
+    from app.services.invitation_service import (
+        ASSIGNABLE_INVITE_ROLES,
+        MULTIFAMILY_ASSIGNABLE_INVITE_ROLES,
+    )
 
     assert "legal" not in ASSIGNABLE_INVITE_ROLES
     assert {
@@ -64,6 +67,7 @@ def test_assignable_invite_roles_exclude_legal() -> None:
         "resident",
         "admin_assistant",
     } <= ASSIGNABLE_INVITE_ROLES
+    assert MULTIFAMILY_ASSIGNABLE_INVITE_ROLES == frozenset({"property_manager"})
 
 
 def test_create_platform_stores_client_type() -> None:

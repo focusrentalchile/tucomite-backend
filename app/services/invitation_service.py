@@ -44,6 +44,8 @@ logger = logging.getLogger(__name__)
 ASSIGNABLE_INVITE_ROLES = frozenset(
     {"administrator", "committee", "caretaker", "resident", "admin_assistant"},
 )
+# Multifamily owner may only invite Property Manager for now.
+MULTIFAMILY_ASSIGNABLE_INVITE_ROLES = frozenset({"property_manager"})
 
 # 1x1 transparent GIF
 _TRACKING_PIXEL = (
@@ -151,8 +153,6 @@ class InvitationService:
         cleaned_name = name.strip()
         cleaned_email = email.strip().lower()
         cleaned_role = role_key.strip().lower()
-        if cleaned_role not in ASSIGNABLE_INVITE_ROLES:
-            raise ValueError("Role is not allowed for invitations.")
         if not cleaned_name or "@" not in cleaned_email:
             raise ValueError("Name and a valid email are required.")
         if self._access.get_user_by_email_in_client(cleaned_email, client_id) is not None:
@@ -160,6 +160,14 @@ class InvitationService:
         client = SqlClientRepository(self._db).get_client(client_id)
         if client is None:
             raise ValueError("Building not found.")
+        type_key = (client.client_type or client.client_type_id or "residential").casefold()
+        allowed_roles = (
+            MULTIFAMILY_ASSIGNABLE_INVITE_ROLES
+            if type_key == "multifamily"
+            else ASSIGNABLE_INVITE_ROLES
+        )
+        if cleaned_role not in allowed_roles:
+            raise ValueError("Role is not allowed for invitations.")
         from app.domain.access import BuildingRoleOccupied, SINGLETON_BUILDING_ROLES
 
         if cleaned_role in SINGLETON_BUILDING_ROLES:
