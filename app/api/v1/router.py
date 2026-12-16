@@ -6,6 +6,7 @@ from app.api.v1.endpoints import (
     access,
     account,
     agreements,
+    approvals,
     auth,
     blog,
     building_wall,
@@ -56,6 +57,7 @@ api_router.include_router(platform_settings.router)
 api_router.include_router(email_templates.router)
 api_router.include_router(insurance.router)
 api_router.include_router(invitations.router)
+api_router.include_router(approvals.router)
 api_router.include_router(topics.router)
 api_router.include_router(agreements.router)
 

@@ -13,7 +13,11 @@ from sqlalchemy.orm import Session
 from app.core.access_catalog import access_catalog
 from app.core.config import settings
 from app.domain.access import DuplicateEmail
-from app.domain.email_templates import ROLE_TO_TEMPLATE, TEMPLATE_PLATFORM_INVITE
+from app.domain.email_templates import (
+    ROLE_TO_TEMPLATE,
+    TEMPLATE_PLATFORM_INVITE,
+    TEMPLATE_PLATFORM_INVITE_MULTIFAMILY,
+)
 from app.domain.invitations import (
     KIND_BUILDING,
     KIND_PLATFORM,
@@ -396,7 +400,12 @@ class InvitationService:
         site_url = (platform.public_site_url or settings.public_site_url or "https://tucomite.cl").rstrip(
             "/"
         )
-        logo_url = f"{site_url}/logo-email.png"
+        is_multifamily = (record.client_type_id or "").casefold() == "multifamily"
+        logo_url = (
+            f"{site_url}/logo-email-multifamily.png"
+            if is_multifamily
+            else f"{site_url}/logo-email.png"
+        )
         invite_url = f"{site_url}/register?token={record.token}"
         track_url = f"{_api_base()}/api/v1/invitations/track/{record.token}"
         smtp = SmtpDeliveryConfig(
@@ -408,11 +417,14 @@ class InvitationService:
             use_tls=platform.smtp_use_tls,
         )
         service = EmailTemplateService(SqlEmailTemplateRepository(self._db))
-        template_key = (
-            TEMPLATE_PLATFORM_INVITE
-            if record.kind == KIND_PLATFORM
-            else ROLE_TO_TEMPLATE.get(record.role_key, "")
-        )
+        if record.kind == KIND_PLATFORM:
+            template_key = (
+                TEMPLATE_PLATFORM_INVITE_MULTIFAMILY
+                if is_multifamily
+                else TEMPLATE_PLATFORM_INVITE
+            )
+        else:
+            template_key = ROLE_TO_TEMPLATE.get(record.role_key, "")
         if not template_key:
             return InviteEmailResult(sent=False, error="No hay plantilla de correo para este rol.")
         try:

@@ -63,6 +63,7 @@ def test_v1_router_includes_health_path() -> None:
     assert "/notifications" in paths
     assert "/notifications/read-all" in paths
     assert "/notifications/{notification_id}/read" in paths
+    assert "/approvals" in paths
     assert "/agreements" in paths
     assert "/agreements/{agreement_id}" in paths
     assert "/agreements/{agreement_id}/pdf" in paths

@@ -5,6 +5,8 @@ from app.domain.email_templates import (
     TEMPLATE_CARETAKER_INVITE,
     TEMPLATE_CLIENT_WELCOME,
     TEMPLATE_COMMITTEE_INVITE,
+    TEMPLATE_PLATFORM_INVITE,
+    TEMPLATE_PLATFORM_INVITE_MULTIFAMILY,
     TEMPLATE_RESIDENT_INVITE,
     TEMPLATE_TOPIC_CREATED,
     TEMPLATE_TOPIC_STATUS_CHANGED,
@@ -60,6 +62,18 @@ def test_render_replaces_placeholders() -> None:
     assert "{{name}}" not in html
     assert "https://tucomite.cl/login" in html
     assert subject.startswith("¡Bienvenido")
+
+
+def test_multifamily_platform_invite_speaks_to_owner_not_committee() -> None:
+    residential = DEFAULT_TEMPLATES[TEMPLATE_PLATFORM_INVITE]
+    multifamily = DEFAULT_TEMPLATES[TEMPLATE_PLATFORM_INVITE_MULTIFAMILY]
+    assert "presidente del comité" in residential["html_body"].casefold()
+    assert "TuComité Multifamily" in multifamily["html_body"]
+    assert "Owner" in multifamily["html_body"]
+    assert "Property Manager" in multifamily["html_body"]
+    assert "presidente del comité" not in multifamily["html_body"].casefold()
+    assert "Regístrate" in multifamily["html_body"]
+    assert "votaciones" not in multifamily["html_body"].casefold()
 
 
 def test_building_invite_defaults_include_register_button() -> None:

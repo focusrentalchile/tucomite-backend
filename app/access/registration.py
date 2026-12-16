@@ -46,6 +46,10 @@ def register_builtin_modules() -> None:
     access_catalog.register(
         ModuleDefinition(key="support", functionalities=("view", "create", "reply")),
     )
+    # Multifamily owner approvals DataTable (renewals, repairs, expenses).
+    access_catalog.register(
+        ModuleDefinition(key="approvals", functionalities=("view",)),
+    )
 
 
 register_builtin_modules()

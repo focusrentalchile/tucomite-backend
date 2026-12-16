@@ -1,0 +1,24 @@
+"""Domain records for multifamily owner approvals."""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class ApprovalCategoryRecord:
+    """One approval category row."""
+
+    category_id: str
+    category: str
+
+
+@dataclass(frozen=True)
+class ApprovalRecord:
+    """One approval row for the owner DataTable."""
+
+    approval_id: str
+    client_id: str
+    category_id: str
+    title: str
+    description: str
+    created_at: str
+    updated_at: str

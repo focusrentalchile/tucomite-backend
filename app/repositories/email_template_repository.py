@@ -70,6 +70,13 @@ class SqlEmailTemplateRepository:
                 if key == "platform_invite" and "Regístrate" not in (row.html_body or ""):
                     row.subject = defaults["subject"]
                     row.html_body = defaults["html_body"]
+                if key == "platform_invite_multifamily" and (
+                    "TuComité Multifamily" not in (row.html_body or "")
+                    or "Owner" not in (row.html_body or "")
+                ):
+                    row.name = defaults["name"]
+                    row.subject = defaults["subject"]
+                    row.html_body = defaults["html_body"]
                 if key in {
                     "committee_invite",
                     "administrator_invite",

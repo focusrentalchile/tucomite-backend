@@ -57,6 +57,8 @@ def init_database() -> None:
     from app.models import building_wall as building_wall_models  # noqa: F401
     from app.models import email_templates as email_template_models  # noqa: F401
     from app.models import invitations as invitation_models  # noqa: F401
+    from app.models import approval_categories as approval_category_models  # noqa: F401
+    from app.models import approvals as approval_models  # noqa: F401
     from app.models import topics as topic_models  # noqa: F401
     from app.models import agreements as agreement_models  # noqa: F401 — required for create_all
     from app.models import client_settings as client_settings_models  # noqa: F401
@@ -245,6 +247,86 @@ def init_database() -> None:
                     text(
                         "UPDATE `invitations` SET `client_type_id` = 'residential' "
                         "WHERE `kind` = 'platform' AND (`client_type_id` IS NULL OR `client_type_id` = '')"
+                    ),
+                )
+        # Multifamily approvals: categories + slim approvals table (id, title, description, category_id).
+        approval_categories_exist = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM information_schema.TABLES "
+                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'approval_categories'"
+            ),
+        ).scalar()
+        if not approval_categories_exist:
+            connection.execute(
+                text(
+                    "CREATE TABLE `approval_categories` ("
+                    "`category_id` VARCHAR(36) NOT NULL, "
+                    "`category` VARCHAR(80) NOT NULL, "
+                    "`created_at` DATETIME NULL, "
+                    "`updated_at` DATETIME NULL, "
+                    "PRIMARY KEY (`category_id`), "
+                    "UNIQUE KEY `uq_approval_categories_category` (`category`)"
+                    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+                ),
+            )
+        connection.execute(
+            text(
+                "INSERT IGNORE INTO `approval_categories` "
+                "(`category_id`, `category`, `created_at`, `updated_at`) VALUES "
+                "('price', 'price', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)), "
+                "('expense', 'expense', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)), "
+                "('collection', 'collection', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)), "
+                "('rotation', 'rotation', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))"
+            ),
+        )
+        approvals_exist = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM information_schema.TABLES "
+                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'approvals'"
+            ),
+        ).scalar()
+        if approvals_exist:
+            has_category_id = connection.execute(
+                text(
+                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                    "WHERE TABLE_SCHEMA = DATABASE() "
+                    "AND TABLE_NAME = 'approvals' AND COLUMN_NAME = 'category_id'"
+                ),
+            ).scalar()
+            if not has_category_id:
+                # Early scaffold used unit_code/approval_type; rebuild for the final shape.
+                connection.execute(text("DROP TABLE `approvals`"))
+                approvals_exist = 0
+        if not approvals_exist:
+            connection.execute(
+                text(
+                    "CREATE TABLE `approvals` ("
+                    "`approval_id` VARCHAR(36) NOT NULL, "
+                    "`client_id` VARCHAR(36) NOT NULL, "
+                    "`category_id` VARCHAR(36) NOT NULL, "
+                    "`title` VARCHAR(200) NOT NULL, "
+                    "`description` TEXT NOT NULL, "
+                    "`created_at` DATETIME NOT NULL, "
+                    "`updated_at` DATETIME NOT NULL, "
+                    "PRIMARY KEY (`approval_id`), "
+                    "KEY `ix_approvals_client_id` (`client_id`), "
+                    "KEY `ix_approvals_category_id` (`category_id`)"
+                    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+                ),
+            )
+        else:
+            has_description = connection.execute(
+                text(
+                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                    "WHERE TABLE_SCHEMA = DATABASE() "
+                    "AND TABLE_NAME = 'approvals' AND COLUMN_NAME = 'description'"
+                ),
+            ).scalar()
+            if not has_description:
+                connection.execute(
+                    text(
+                        "ALTER TABLE `approvals` "
+                        "ADD COLUMN `description` TEXT NOT NULL"
                     ),
                 )
         blog_exist = connection.execute(
@@ -865,7 +947,10 @@ def init_database() -> None:
         from app.repositories.client_type_repository import SqlClientTypeRepository
 
         bootstrap_access(SqlAccessRepository(session), access_catalog, SqlClientRepository(session))
+        from app.repositories.approval_category_repository import SqlApprovalCategoryRepository
+
         SqlClientTypeRepository(session).ensure_default_types()
+        SqlApprovalCategoryRepository(session).ensure_default_categories()
         ensure_topic_statuses(SqlTopicRepository(session))
         ensure_topic_priorities(session)
         SqlMessageRepository(session).ensure_default_types()

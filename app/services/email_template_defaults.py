@@ -8,6 +8,7 @@ from app.domain.email_templates import (
     TEMPLATE_CLIENT_WELCOME,
     TEMPLATE_COMMITTEE_INVITE,
     TEMPLATE_PLATFORM_INVITE,
+    TEMPLATE_PLATFORM_INVITE_MULTIFAMILY,
     TEMPLATE_RESIDENT_INVITE,
     TEMPLATE_MANAGEMENT_TASK_ASSIGNED,
     TEMPLATE_MANAGEMENT_TASK_STATUS_CHANGED,
@@ -23,7 +24,15 @@ from app.domain.email_templates import (
 )
 
 
-def _shell(*, title: str, inner: str) -> str:
+def _shell(
+    *,
+    title: str,
+    inner: str,
+    logo_alt: str = "TuComité",
+    tagline: str = "Tu comunidad, mejor conectada",
+    team_label: str = "Equipo TuComité",
+    footer_note: str = "Comunidades mejor conectadas.",
+) -> str:
     """Wrap body content in a professional TuComité email chrome with logo."""
     return f"""<!DOCTYPE html>
 <html lang="es">
@@ -39,8 +48,8 @@ def _shell(*, title: str, inner: str) -> str:
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border:1px solid #d5deee;border-radius:18px;overflow:hidden;box-shadow:0 8px 24px rgba(0,21,69,0.08);">
           <tr>
             <td style="padding:26px 28px 18px;background:linear-gradient(135deg,#001545 0%,#0b2f7a 100%);text-align:center;">
-              <img src="{{{{logo_url}}}}" alt="TuComité" width="168" style="display:block;margin:0 auto 10px;max-width:168px;height:auto;border:0;" />
-              <div style="font-size:13px;letter-spacing:0.04em;color:rgba(255,255,255,0.86);">Tu comunidad, mejor conectada</div>
+              <img src="{{{{logo_url}}}}" alt="{logo_alt}" width="168" style="display:block;margin:0 auto 10px;max-width:168px;height:auto;border:0;" />
+              <div style="font-size:13px;letter-spacing:0.04em;color:rgba(255,255,255,0.86);">{tagline}</div>
             </td>
           </tr>
           <tr>
@@ -50,9 +59,9 @@ def _shell(*, title: str, inner: str) -> str:
           </tr>
           <tr>
             <td style="padding:8px 28px 28px;">
-              <p style="margin:0 0 6px;font-size:15px;line-height:1.5;color:#001545;"><strong>Equipo TuComité</strong></p>
+              <p style="margin:0 0 6px;font-size:15px;line-height:1.5;color:#001545;"><strong>{team_label}</strong></p>
               <p style="margin:0 0 4px;font-size:14px;line-height:1.45;"><a href="{{{{site_url}}}}" style="color:#1554d1;text-decoration:none;">tucomite.cl</a></p>
-              <p style="margin:10px 0 0;font-size:13px;line-height:1.4;color:#5a6a8a;font-style:italic;">Comunidades mejor conectadas.</p>
+              <p style="margin:10px 0 0;font-size:13px;line-height:1.4;color:#5a6a8a;font-style:italic;">{footer_note}</p>
             </td>
           </tr>
         </table>
@@ -109,6 +118,49 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <a href="mailto:hola@tucomite.cl" style="color:#1554d1;">hola@tucomite.cl</a><br />
               +56 9 5801 6449</p>
               <p style="margin:0;font-size:15px;line-height:1.6;"><strong>Bienvenido a una gestión más simple, conectada y organizada.</strong></p>
+            """,
+        ),
+    },
+    TEMPLATE_PLATFORM_INVITE_MULTIFAMILY: {
+        "name": "Invitación multifamily (Owner)",
+        "subject": "¡Bienvenido a TuComité Multifamily! Empieza a ordenar la operación de tu edificio",
+        "html_body": _shell(
+            title="Invitación multifamily",
+            logo_alt="TuComité Multifamily",
+            tagline="Para edificios multifamily",
+            team_label="Equipo TuComité Multifamily",
+            footer_note="Edificios multifamily mejor conectados.",
+            inner="""
+              <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola, {{name}}:</p>
+              <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#001545;">¡Bienvenido a TuComité Multifamily!💙</p>
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Nos alegra que tu edificio forme parte de esta nueva forma de organizar, decidir y dar seguimiento a la operación de un multifamily con un solo propietario.</p>
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">En un edificio 100% en arriendo no vota un comité: <strong>decide el Owner</strong> y ejecuta el Property Manager. Por eso <strong>TuComité Multifamily</strong> ordena el mismo flujo —abrir, decidir, dejar constancia y ver que se cumpla— con un solo aprobador.</p>
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;"><strong>Como Owner, serás quien dé el primer paso.</strong></p>
+              <p style="margin:0 0 8px;font-size:15px;line-height:1.6;"><strong>Para comenzar:</strong></p>
+              <p style="margin:22px 0;text-align:center;">
+                <a href="{{invite_url}}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#1554d1;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Regístrate</a>
+              </p>
+              <p style="margin:0 0 18px;font-size:14px;line-height:1.55;color:#5a6a8a;text-align:center;">Si el botón no funciona, abre este enlace:<br />
+              <a href="{{invite_url}}" style="color:#1554d1;word-break:break-all;">{{invite_url}}</a></p>
+              <ul style="margin:0 0 18px;padding-left:20px;font-size:15px;line-height:1.65;">
+                <li>Completa el alta de tu edificio.</li>
+                <li>Más adelante podrás incorporar al Property Manager y al Landing Team.</li>
+                <li>Usa Inicio para empezar a operar con trazabilidad.</li>
+              </ul>
+              <p style="margin:0 0 8px;font-size:15px;line-height:1.6;"><strong>¿Qué ganas con la plataforma?</strong></p>
+              <ul style="margin:0 0 18px;padding-left:20px;font-size:15px;line-height:1.65;">
+                <li>Aprobaciones del propietario con fecha, comentario y adjuntos.</li>
+                <li>Decisiones fuera del correo y del WhatsApp, con responsable y seguimiento.</li>
+                <li>Un lugar donde se cruzan operación, acuerdos y resultados.</li>
+                <li>Control y trazabilidad sin cambiar tu forma de decidir caso a caso.</li>
+              </ul>
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;"><strong>Tu opinión también construye TuComité Multifamily.</strong></p>
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Estás participando en nuestras primeras experiencias con edificios reales. Queremos escucharte, acompañarte y mejorar la herramienta junto a ustedes.</p>
+              <p style="margin:0 0 8px;font-size:15px;line-height:1.6;">¿Necesitas ayuda para comenzar?</p>
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Solicita una video llamada con nuestro equipo para guiarte y acompañarte:<br />
+              <a href="mailto:hola@tucomite.cl" style="color:#1554d1;">hola@tucomite.cl</a><br />
+              +56 9 5801 6449</p>
+              <p style="margin:0;font-size:15px;line-height:1.6;"><strong>Bienvenido a una operación más simple, conectada y con seguimiento.</strong></p>
             """,
         ),
     },
