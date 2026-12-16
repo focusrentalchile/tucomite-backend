@@ -469,16 +469,23 @@ def _ensure_building_owners_use_client_role(
     repository: AccessRepository,
     clients: ClientRepository,
 ) -> None:
-    """Keep each building's owner account on the hidden client role."""
-    owner_role = next(
-        (item for item in repository.list_roles() if item.name.casefold() == "client"),
-        None,
-    )
-    if owner_role is None:
+    """Keep each building admin on client (residential) or owner (multifamily)."""
+    roles_by_name = {item.name.casefold(): item for item in repository.list_roles()}
+    client_role = roles_by_name.get("client")
+    multifamily_owner_role = roles_by_name.get("owner")
+    if client_role is None:
         return
     for client in clients.list_clients():
         user = repository.get_user(client.admin_user_id)
-        if user is None or user.role_id == owner_role.id:
+        if user is None:
+            continue
+        type_key = (client.client_type or client.client_type_id or "residential").casefold()
+        target_role = (
+            multifamily_owner_role
+            if type_key == "multifamily" and multifamily_owner_role is not None
+            else client_role
+        )
+        if user.role_id == target_role.id:
             continue
         repository.save_user(
             UserRecord(
@@ -486,7 +493,7 @@ def _ensure_building_owners_use_client_role(
                 full_name=user.full_name,
                 email=user.email,
                 password_hash=user.password_hash,
-                role_id=owner_role.id,
+                role_id=target_role.id,
                 client_id=user.client_id or client.id,
             ),
         )

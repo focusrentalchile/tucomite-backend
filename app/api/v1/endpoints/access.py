@@ -116,22 +116,30 @@ def read_me(
     if user is None:
         raise HTTPException(status_code=503, detail="Current user is not available.")
     role = access.get_role(user.role_id)
-    role_name = role.name if role is not None else ""
-    role_key = "super_admin" if actor.is_super_admin else role_name
-    if not actor.is_super_admin:
-        ensure_committee_access(db, user.id, role_name, actor.permissions)
     client = None
     if user.client_id:
         from app.repositories.client_repository import SqlClientRepository
 
         client = SqlClientRepository(db).get_client(user.client_id)
+    from app.services.multifamily_owner import migrate_user_to_multifamily_owner, resolve_session_role
+
+    if role is not None:
+        user, role = migrate_user_to_multifamily_owner(access, user, role, client=client)
+        role_key, permission_set = resolve_session_role(access, role, client=client)
+        role_name = role.name
+    else:
+        role_key = "super_admin" if actor.is_super_admin else ""
+        permission_set = actor.permissions
+        role_name = ""
+    if not actor.is_super_admin:
+        ensure_committee_access(db, user.id, role_name, permission_set)
     return MeResponse(
         id=user.id,
         full_name=user.full_name,
         email=user.email,
         role_id=user.role_id,
         role_key=role_key,
-        permissions=sorted(actor.permissions),
+        permissions=sorted(permission_set),
         is_committee_member=is_listed_committee_member(db, user.id),
         is_super_admin=actor.is_super_admin,
         client_id=user.client_id,

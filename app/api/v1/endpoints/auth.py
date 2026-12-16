@@ -24,6 +24,7 @@ from app.schemas.auth import (
 )
 from app.services.onboarding_email import send_password_reset_email
 from app.services.committee_access import ensure_committee_access, is_listed_committee_member
+from app.services.multifamily_owner import migrate_user_to_multifamily_owner, resolve_session_role
 from app.utils.passwords import hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -98,12 +99,13 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)) -
         if license.status == "inactive":
             raise HTTPException(status_code=403, detail="license_inactive")
 
+    user, role = migrate_user_to_multifamily_owner(access, user, role, client=client)
     request.session.clear()
     request.session[SESSION_USER_KEY] = user.id
-    role_key = "super_admin" if role.system else role.name
-    permissions = sorted(role.permissions)
+    role_key, permission_set = resolve_session_role(access, role, client=client)
+    permissions = sorted(permission_set)
     if not role.system:
-        ensure_committee_access(db, user.id, role.name, role.permissions)
+        ensure_committee_access(db, user.id, role.name, permission_set)
     return _login_response(
         user=user,
         role_key=role_key,
@@ -146,12 +148,13 @@ def activate_account(
         license = evaluate_license(client.license_starts_at, client.license_ends_at)
         if license.status == "inactive":
             raise HTTPException(status_code=403, detail="license_inactive")
+    activated, role = migrate_user_to_multifamily_owner(access, activated, role, client=client)
     request.session.clear()
     request.session[SESSION_USER_KEY] = activated.id
-    role_key = "super_admin" if role.system else role.name
-    permissions = sorted(role.permissions)
+    role_key, permission_set = resolve_session_role(access, role, client=client)
+    permissions = sorted(permission_set)
     if not role.system:
-        ensure_committee_access(db, activated.id, role.name, role.permissions)
+        ensure_committee_access(db, activated.id, role.name, permission_set)
     return _login_response(
         user=activated,
         role_key=role_key,
@@ -183,11 +186,15 @@ def change_password(
     access.save_user(updated)
     client = SqlClientRepository(db).get_client(updated.client_id) if updated.client_id else None
     access_role = access.get_role(updated.role_id)
-    role_name = access_role.name if access_role is not None else ""
-    role_key = "super_admin" if actor.is_super_admin else role_name
-    permissions = sorted(actor.permissions)
+    if access_role is None:
+        raise HTTPException(status_code=503, detail="Role is not available.")
+    updated, access_role = migrate_user_to_multifamily_owner(
+        access, updated, access_role, client=client
+    )
+    role_key, permission_set = resolve_session_role(access, access_role, client=client)
+    permissions = sorted(permission_set)
     if not actor.is_super_admin:
-        ensure_committee_access(db, updated.id, role_name, actor.permissions)
+        ensure_committee_access(db, updated.id, access_role.name, permission_set)
     return _login_response(
         user=updated,
         role_key=role_key,
@@ -216,11 +223,13 @@ def read_session(
         if license.status == "inactive":
             raise HTTPException(status_code=403, detail="license_inactive")
     access_role = access.get_role(user.role_id)
-    role_name = access_role.name if access_role is not None else ""
-    role_key = "super_admin" if actor.is_super_admin else role_name
-    permissions = sorted(actor.permissions)
+    if access_role is None:
+        raise HTTPException(status_code=503, detail="Role is not available.")
+    user, access_role = migrate_user_to_multifamily_owner(access, user, access_role, client=client)
+    role_key, permission_set = resolve_session_role(access, access_role, client=client)
+    permissions = sorted(permission_set)
     if not actor.is_super_admin:
-        ensure_committee_access(db, user.id, role_name, actor.permissions)
+        ensure_committee_access(db, user.id, access_role.name, permission_set)
     return _login_response(
         user=user,
         role_key=role_key,

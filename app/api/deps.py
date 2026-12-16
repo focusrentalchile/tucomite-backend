@@ -163,9 +163,15 @@ def get_current_actor(request: Request, db: Session = Depends(get_db)) -> Actor:
     role = repository.get_role(user.role_id)
     if role is None:
         raise HTTPException(status_code=503, detail="Role is not available.")
+    from app.repositories.client_repository import SqlClientRepository
+    from app.services.multifamily_owner import migrate_user_to_multifamily_owner, resolve_session_role
+
+    client = SqlClientRepository(db).get_client(user.client_id) if user.client_id else None
+    user, role = migrate_user_to_multifamily_owner(repository, user, role, client=client)
+    _role_key, permissions = resolve_session_role(repository, role, client=client)
     return Actor(
         user_id=user.id,
-        permissions=role.permissions,
+        permissions=permissions,
         is_super_admin=role.system,
         client_id=user.client_id,
     )
