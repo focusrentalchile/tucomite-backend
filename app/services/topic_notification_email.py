@@ -47,9 +47,13 @@ TOPIC_STATUS_LABELS: dict[int, str] = {
 }
 
 ADMIN_TOPICS_URL = "https://admin.tucomite.cl/topics"
+NOTICE_KIND_TOPIC_CREATED = "topic_created"
 NOTICE_KIND_TOPIC_OPINION = "topic_opinion"
 NOTICE_KIND_TOPIC_ASSIGN_READY = "topic_assign_ready"
 NOTICE_KIND_TOPIC_NO_CONSENSUS = "topic_no_consensus"
+
+# Roles / permissions that work the Temas board (not only voting seats).
+_TEMAS_PERMISSIONS = frozenset({"matters.create", "matters.comment", "agreements.vote"})
 
 
 def topic_status_label(status_id: int) -> str:
@@ -200,15 +204,33 @@ def notify_topic_created(
     topic: TopicRecord,
     client_id: str | None,
     actor_name: str,
+    author_id: str = "",
 ) -> int:
-    """Email the building client and committee that a topic was created."""
-    return _send_to_committee(
+    """Header bell + email when someone creates a topic card."""
+    resolved_client = client_id or topic.client_id
+    actor = actor_name or "Alguien del comité"
+    recipients = [
+        user_id
+        for user_id in _temas_participant_user_ids(db, resolved_client)
+        if user_id and user_id != author_id
+    ]
+    notices = 0
+    if recipients:
+        notices = _add_in_app_notices(
+            db,
+            user_ids=recipients,
+            kind=NOTICE_KIND_TOPIC_CREATED,
+            title="Nuevo tema",
+            body=f"{actor} creó el tema «{topic.title}».",
+        )
+    emails = _send_to_committee(
         db,
         template_key=TEMPLATE_TOPIC_CREATED,
-        client_id=client_id,
-        actor_name=actor_name,
+        client_id=resolved_client,
+        actor_name=actor,
         topic=topic,
     )
+    return notices + emails
 
 
 def notify_topic_deleted(
@@ -266,6 +288,26 @@ def _voter_and_owner_user_ids(db: Session, client_id: str | None) -> list[str]:
     return ids
 
 
+def _temas_participant_user_ids(db: Session, client_id: str | None) -> list[str]:
+    """Voters, building owner, and anyone with Temas permissions in that building."""
+    ids = _voter_and_owner_user_ids(db, client_id)
+    if not client_id:
+        return ids
+    access = SqlAccessRepository(db)
+    roles = {role.id: role for role in access.list_roles()}
+    seen = set(ids)
+    for user in access.list_users():
+        if user.client_id != client_id or user.account_closed_at or user.id in seen:
+            continue
+        role = roles.get(user.role_id)
+        if role is None:
+            continue
+        if role.permissions & _TEMAS_PERMISSIONS:
+            ids.append(user.id)
+            seen.add(user.id)
+    return ids
+
+
 def _add_in_app_notices(
     db: Session,
     *,
@@ -316,7 +358,7 @@ def notify_topic_opinion(
     actor = author_name or "Alguien del comité"
     recipients = [
         user_id
-        for user_id in _voter_and_owner_user_ids(db, resolved_client)
+        for user_id in _temas_participant_user_ids(db, resolved_client)
         if user_id != author_id
     ]
     notices = 0

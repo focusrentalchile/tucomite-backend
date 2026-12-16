@@ -610,12 +610,16 @@ def create_topic(
         ) from error
     stored = service.list_attachments_for_topics([topic.id])
     actor_user = SqlAccessRepository(db).get_user(actor.user_id)
-    notify_topic_created(
-        db,
-        topic=topic,
-        client_id=actor.client_id,
-        actor_name=actor_user.full_name if actor_user else "",
-    )
+    try:
+        notify_topic_created(
+            db,
+            topic=topic,
+            client_id=actor.client_id,
+            actor_name=actor_user.full_name if actor_user else "",
+            author_id=actor.user_id,
+        )
+    except Exception:  # noqa: BLE001 — never block creating a topic on notices
+        pass
     return _topic_response(topic, [], attachments=stored)
 
 

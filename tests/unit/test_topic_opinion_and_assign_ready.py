@@ -130,7 +130,7 @@ def test_notify_topic_opinion_skips_the_author_and_emails_only_on_first() -> Non
     with (
         patch.object(
             topic_mail,
-            "_voter_and_owner_user_ids",
+            "_temas_participant_user_ids",
             return_value=["author", "voter-1", "owner-1"],
         ),
         patch.object(topic_mail, "_add_in_app_notices", side_effect=fake_add),

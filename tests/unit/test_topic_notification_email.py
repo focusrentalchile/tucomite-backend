@@ -106,6 +106,7 @@ def test_topic_templates_use_branded_shell_and_placeholders() -> None:
 
 def test_notify_topic_created_emails_client_and_committee(monkeypatch) -> None:
     mailer = _FakeMailer()
+    notices: list[dict] = []
     monkeypatch.setattr(
         topic_mail,
         "SqlCommitteeRepository",
@@ -124,14 +125,28 @@ def test_notify_topic_created_emails_client_and_committee(monkeypatch) -> None:
         "_smtp_and_mailer",
         lambda db: (object(), "https://tucomite.cl", "https://tucomite.cl/logo-email.png", mailer),
     )
+    monkeypatch.setattr(
+        topic_mail,
+        "_temas_participant_user_ids",
+        lambda db, client_id: ["u1", "u2", "owner-1"],
+    )
+    monkeypatch.setattr(
+        topic_mail,
+        "_add_in_app_notices",
+        lambda db, **kwargs: notices.append(kwargs) or len(kwargs["user_ids"]),
+    )
 
     sent = topic_mail.notify_topic_created(
         object(),
         topic=_topic(),
         client_id="client-1",
         actor_name="Comité Uno",
+        author_id="u1",
     )
-    assert sent == 3
+    assert sent == 5  # 2 in-app (skip author) + 3 emails
+    assert notices[0]["kind"] == "topic_created"
+    assert notices[0]["title"] == "Nuevo tema"
+    assert notices[0]["user_ids"] == ["u2", "owner-1"]
     emails = sorted(call["to_email"] for call in mailer.calls)
     assert emails == ["cliente@demo.local", "comite1@demo.local", "comite2@demo.local"]
     assert all(call["template_key"] == TEMPLATE_TOPIC_CREATED for call in mailer.calls)
