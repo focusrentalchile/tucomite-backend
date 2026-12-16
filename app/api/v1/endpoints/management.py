@@ -377,6 +377,47 @@ def _workspace_ids(service: ManagementService, actor: Actor) -> list[str] | None
     return service.workspace_client_ids(user_id=actor.user_id, home_client_id=actor.client_id)
 
 
+def _actor_role_name(db: Session, actor: Actor) -> str:
+    """English role key for the signed-in person."""
+    access = SqlAccessRepository(db)
+    user = access.get_user(actor.user_id)
+    if user is None:
+        return ""
+    role = access.get_role(user.role_id)
+    return (role.name if role else "").casefold()
+
+
+def _administrator_user_ids_for_client(db: Session, client_id: str | None) -> set[str]:
+    """User ids with the administrator role in one building."""
+    if not client_id:
+        return set()
+    access = SqlAccessRepository(db)
+    roles = {role.id: role for role in access.list_roles()}
+    return {
+        user.id
+        for user in access.list_users()
+        if user.client_id == client_id
+        and (role := roles.get(user.role_id)) is not None
+        and role.name.casefold() == "administrator"
+    }
+
+
+def _filter_tasks_for_admin_assistant(db: Session, tasks: list) -> list:
+    """Assistants only see Gestión cards assigned to the building administrator."""
+    cache: dict[str, set[str]] = {}
+    filtered = []
+    for task in tasks:
+        assignee_id = getattr(task, "assignee_user_id", None)
+        if not assignee_id:
+            continue
+        client_id = getattr(task, "client_id", None) or ""
+        if client_id not in cache:
+            cache[client_id] = _administrator_user_ids_for_client(db, client_id)
+        if assignee_id in cache[client_id]:
+            filtered.append(task)
+    return filtered
+
+
 def _ensure_task_access(service: ManagementService, actor: Actor, task_client_id: str | None) -> None:
     if actor.is_super_admin:
         return
@@ -575,6 +616,8 @@ def list_tasks(
         tasks = service.list_tasks(client_id=client_id)
     else:
         tasks = service.list_tasks(client_ids=allowed)
+    if _actor_role_name(db, actor) == "admin_assistant":
+        tasks = _filter_tasks_for_admin_assistant(db, tasks)
     return ManagementTaskListResponse(items=_tasks_response(db, tasks))
 
 

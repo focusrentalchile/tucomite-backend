@@ -412,6 +412,9 @@ def list_topic_assignees(
         role = roles.get(user.role_id)
         if role is not None and role.system:
             continue
+        # Assistants share the administrator inbox; they are not selectable assignees.
+        if role is not None and role.name.casefold() == "admin_assistant":
+            continue
         if actor.is_super_admin or (actor.client_id and user.client_id == actor.client_id):
             items.append(
                 UserResponse(
@@ -779,6 +782,11 @@ def move_topic(
         assignee = access.get_user(body.assignee_user_id)
         assignee_role = access.get_role(assignee.role_id) if assignee else None
         assignee_role_name = (assignee_role.name if assignee_role else "").casefold()
+        if assignee_role_name == "admin_assistant":
+            raise HTTPException(
+                status_code=422,
+                detail="Admin assistants are not selectable assignees; assign the administrator.",
+            )
         # Gestión card for the building owner, administrator, or caretaker assignee.
         should_open_management = client is not None and (
             body.assignee_user_id == client.admin_user_id
@@ -819,7 +827,7 @@ def move_topic(
                     ]
                     or None,
                 )
-                # Email every approved workspace administrator (and the assignee if distinct).
+                # Email every approved workspace administrator, home assistants, and the assignee.
                 emailed: set[str] = set()
                 for admin in management.list_building_administrators(actor.client_id):
                     if admin.status != "approved" or not admin.email or admin.email in emailed:
@@ -829,6 +837,26 @@ def move_topic(
                         db,
                         to_email=admin.email,
                         to_name=admin.full_name,
+                        building_name=client.name,
+                        subject=created_task.subject,
+                        body=topic.description or topic.decision,
+                        actor_name=actor_user.full_name if actor_user else "",
+                    )
+                roles_by_id = {role.id: role for role in access.list_roles()}
+                for building_user in access.list_users():
+                    if building_user.client_id != actor.client_id or not building_user.email:
+                        continue
+                    role = roles_by_id.get(building_user.role_id)
+                    if role is None or role.name.casefold() != "admin_assistant":
+                        continue
+                    email = building_user.email.strip()
+                    if not email or email in emailed:
+                        continue
+                    emailed.add(email)
+                    notify_management_task_assigned_email(
+                        db,
+                        to_email=email,
+                        to_name=building_user.full_name,
                         building_name=client.name,
                         subject=created_task.subject,
                         body=topic.description or topic.decision,

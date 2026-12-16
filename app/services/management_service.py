@@ -478,14 +478,18 @@ class ManagementService:
             recipient_ids: set[str] = set()
             if assignee_user_id:
                 recipient_ids.add(assignee_user_id)
-            # Workspace administrators and mayordomos for this building also get the campanita.
+            # Administrators, assistants, and mayordomos for this building get the campanita.
             if client_id and self._access is not None:
                 roles = {role.id: role for role in self._access.list_roles()}
                 for user in self._access.list_users():
                     if user.client_id != client_id:
                         continue
                     role = roles.get(user.role_id)
-                    if role is not None and role.name in {"administrator", "caretaker"}:
+                    if role is not None and role.name in {
+                        "administrator",
+                        "admin_assistant",
+                        "caretaker",
+                    }:
                         recipient_ids.add(user.id)
             if client_id and hasattr(self._repository, "list_imports_for_client"):
                 for admin in self.list_building_administrators(client_id):
