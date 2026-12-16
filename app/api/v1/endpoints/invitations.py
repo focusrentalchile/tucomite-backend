@@ -36,6 +36,7 @@ def _response(record) -> InvitationResponse:
         building_name=record.building_name,
         role_key=record.role_key,
         client_id=record.client_id,
+        client_type_id=getattr(record, "client_type_id", None),
         status=record.status,
         sent_at=record.sent_at,
         opened_at=record.opened_at,
@@ -67,12 +68,13 @@ def create_platform_invitation(
     actor: Actor = Depends(get_current_actor),
     service: InvitationService = Depends(_service),
 ) -> InvitationResponse:
-    """Super-admin invite with name + email only."""
+    """Super-admin invite with name, email, and client type."""
     try:
         record, _result = service.create_platform(
             name=body.name,
             email=body.email,
             invited_by_user_id=actor.user_id,
+            client_type_id=body.client_type_id,
         )
     except DuplicateEmail as error:
         raise HTTPException(status_code=409, detail="Email already registered.") from error

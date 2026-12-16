@@ -93,9 +93,13 @@ class InvitationService:
         name: str,
         email: str,
         invited_by_user_id: str,
+        client_type_id: str = "residential",
     ) -> tuple[InvitationRecord, InviteEmailResult]:
         cleaned_name = name.strip()
         cleaned_email = email.strip().lower()
+        cleaned_type = (client_type_id or "residential").strip() or "residential"
+        if cleaned_type not in {"residential", "multifamily"}:
+            raise ValueError("Client type must be residential or multifamily.")
         if not cleaned_name or "@" not in cleaned_email:
             raise ValueError("Name and a valid email are required.")
         self._release_platform_email(cleaned_email)
@@ -119,6 +123,7 @@ class InvitationService:
             opened_at=None,
             registered_at=None,
             created_at=_now_iso(),
+            client_type_id=cleaned_type,
         )
         self._repository.add(record)
         result = self._send(record)
@@ -184,6 +189,7 @@ class InvitationService:
             opened_at=None,
             registered_at=None,
             created_at=_now_iso(),
+            client_type_id=None,
         )
         self._repository.add(record)
         result = self._send(record)
@@ -262,7 +268,13 @@ class InvitationService:
         record = self._require_open_token(token, KIND_PLATFORM)
         license_starts = date.today().isoformat()
         license_ends = (date.today() + timedelta(days=30)).isoformat()
-        clients = ClientService(SqlClientRepository(self._db), self._access)
+        from app.repositories.client_type_repository import SqlClientTypeRepository
+
+        clients = ClientService(
+            SqlClientRepository(self._db),
+            self._access,
+            SqlClientTypeRepository(self._db),
+        )
         try:
             client, admin = clients.create_client(
                 building_name.strip(),
@@ -274,6 +286,7 @@ class InvitationService:
                 responsible_name=record.name,
                 responsible_rut=rut,
                 building_rut=building_rut,
+                client_type_id=record.client_type_id or "residential",
                 must_change_password=False,
                 require_activation=False,
             )

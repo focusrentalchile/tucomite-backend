@@ -20,6 +20,8 @@ class InvitationModel(Base):
     building_name: Mapped[str] = mapped_column(String(160), nullable=False, default="")
     role_key: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     client_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # Platform invites only: residential / multifamily for the building that will be created.
+    client_type_id: Mapped[str | None] = mapped_column(String(36), nullable=True, default="residential")
     invited_by_user_id: Mapped[str] = mapped_column(String(36), nullable=False)
     token: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

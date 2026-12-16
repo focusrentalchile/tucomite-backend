@@ -66,6 +66,50 @@ def test_assignable_invite_roles_exclude_legal() -> None:
     } <= ASSIGNABLE_INVITE_ROLES
 
 
+def test_create_platform_stores_client_type() -> None:
+    class _Repo(_FakeInvitationRepo):
+        def __init__(self) -> None:
+            super().__init__([])
+            self.added: list[InvitationRecord] = []
+
+        def get_by_email(self, email: str) -> InvitationRecord | None:
+            return None
+
+        def add(self, record: InvitationRecord) -> None:
+            self.added.append(record)
+            self._items.append(record)
+
+        def save(self, record: InvitationRecord) -> None:
+            self._items = [record if item.id == record.id else item for item in self._items]
+
+        def delete(self, invitation_id: str) -> None:
+            self._items = [item for item in self._items if item.id != invitation_id]
+
+    class _Access:
+        def get_user_by_email(self, email: str):
+            return None
+
+    repo = _Repo()
+    service = InvitationService(repo, access=_Access(), db=None)
+
+    def _fake_send(record: InvitationRecord):
+        from app.services.onboarding_email import InviteEmailResult
+
+        return InviteEmailResult(sent=True)
+
+    service._send = _fake_send  # type: ignore[method-assign]
+    service._release_platform_email = lambda email: None  # type: ignore[method-assign]
+
+    record, _result = service.create_platform(
+        name="Ana",
+        email="ana@edificio.cl",
+        invited_by_user_id="u1",
+        client_type_id="multifamily",
+    )
+    assert record.client_type_id == "multifamily"
+    assert repo.added[0].client_type_id == "multifamily"
+
+
 def test_list_for_actor_hides_platform_invites_from_client() -> None:
     platform = _invite(
         id="p1",

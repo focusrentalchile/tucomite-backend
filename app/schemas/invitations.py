@@ -4,10 +4,11 @@ from pydantic import BaseModel, Field
 
 
 class CreatePlatformInvitationRequest(BaseModel):
-    """Super-admin invite: responsible name + email only."""
+    """Super-admin invite: responsible name, email, and client type."""
 
     name: str = Field(min_length=1, max_length=160)
     email: str = Field(min_length=3, max_length=255)
+    client_type_id: str = Field(default="residential", min_length=1, max_length=36)
 
 
 class CreateBuildingInvitationRequest(BaseModel):
@@ -47,6 +48,7 @@ class InvitationResponse(BaseModel):
     building_name: str
     role_key: str
     client_id: str | None
+    client_type_id: str | None = None
     status: str
     sent_at: str | None
     opened_at: str | None

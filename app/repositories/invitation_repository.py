@@ -90,6 +90,7 @@ class SqlInvitationRepository:
         row.building_name = record.building_name
         row.role_key = record.role_key
         row.client_id = record.client_id
+        row.client_type_id = record.client_type_id
         row.invited_by_user_id = record.invited_by_user_id
         row.token = record.token
         row.sent_at = _parse(record.sent_at)
@@ -119,6 +120,7 @@ class SqlInvitationRepository:
             opened_at=_iso(row.opened_at),
             registered_at=_iso(row.registered_at),
             created_at=_iso(row.created_at) or "",
+            client_type_id=getattr(row, "client_type_id", None),
         )
 
     def _to_model(self, record: InvitationRecord) -> InvitationModel:
@@ -130,6 +132,7 @@ class SqlInvitationRepository:
             building_name=record.building_name,
             role_key=record.role_key,
             client_id=record.client_id,
+            client_type_id=record.client_type_id,
             invited_by_user_id=record.invited_by_user_id,
             token=record.token,
             sent_at=_parse(record.sent_at),

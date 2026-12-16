@@ -220,6 +220,33 @@ def init_database() -> None:
                     )
                 except Exception:
                     pass
+        invitations_exist = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM information_schema.TABLES "
+                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'invitations'"
+            ),
+        ).scalar()
+        if invitations_exist:
+            has_invite_client_type = connection.execute(
+                text(
+                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                    "WHERE TABLE_SCHEMA = DATABASE() "
+                    "AND TABLE_NAME = 'invitations' AND COLUMN_NAME = 'client_type_id'"
+                ),
+            ).scalar()
+            if not has_invite_client_type:
+                connection.execute(
+                    text(
+                        "ALTER TABLE `invitations` "
+                        "ADD COLUMN `client_type_id` VARCHAR(36) NULL DEFAULT 'residential'"
+                    ),
+                )
+                connection.execute(
+                    text(
+                        "UPDATE `invitations` SET `client_type_id` = 'residential' "
+                        "WHERE `kind` = 'platform' AND (`client_type_id` IS NULL OR `client_type_id` = '')"
+                    ),
+                )
         blog_exist = connection.execute(
             text(
                 "SELECT COUNT(*) FROM information_schema.TABLES "

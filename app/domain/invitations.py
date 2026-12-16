@@ -29,6 +29,8 @@ class InvitationRecord:
     opened_at: str | None
     registered_at: str | None
     created_at: str
+    # Platform invites only; building invites leave this None.
+    client_type_id: str | None = None
 
     @property
     def status(self) -> str:
