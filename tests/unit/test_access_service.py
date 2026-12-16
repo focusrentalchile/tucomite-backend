@@ -94,7 +94,9 @@ def test_bootstrap_creates_the_building_groups_once() -> None:
     assert roles["resident"].permissions == STARTER_ROLES["resident"]
     assert "client" in roles
     assert "admin_assistant" in roles
-    assert roles["admin_assistant"].permissions == STARTER_ROLES["client"]
+    assert roles["admin_assistant"].permissions == STARTER_ROLES["admin_assistant"]
+    assert "agreements.vote" not in roles["admin_assistant"].permissions
+    assert "agreements.vote" in roles["client"].permissions
     assert sum(1 for role in repository.list_roles() if role.name == "committee") == 1
 
 

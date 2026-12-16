@@ -106,8 +106,10 @@ STARTER_ROLES: dict[str, frozenset[str]] = {
     ),
     # Building owner. Full building tools except Gestión (administrators only).
     "client": CLIENT_PERMISSIONS,
-    # Same tools as client; assignable (the owner role itself is not).
-    "admin_assistant": CLIENT_PERMISSIONS,
+    # Same tools as client except voting; assignable (the owner role itself is not).
+    "admin_assistant": frozenset(
+        permission for permission in CLIENT_PERMISSIONS if permission != "agreements.vote"
+    ),
     # Multifamily owner (invited by super admin). Inicio, Aprobaciones, Usuarios e Invitaciones.
     "owner": frozenset(
         {
