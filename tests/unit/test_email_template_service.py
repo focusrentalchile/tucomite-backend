@@ -76,12 +76,35 @@ def test_multifamily_platform_invite_speaks_to_owner_not_committee() -> None:
     assert "votaciones" not in multifamily["html_body"].casefold()
 
 
+def test_property_manager_invite_is_distinct_from_administrator() -> None:
+    from app.domain.email_templates import (
+        ROLE_TO_TEMPLATE,
+        TEMPLATE_ADMINISTRATOR_INVITE,
+        TEMPLATE_PROPERTY_MANAGER_INVITE,
+    )
+
+    assert ROLE_TO_TEMPLATE["property_manager"] == TEMPLATE_PROPERTY_MANAGER_INVITE
+    pm = DEFAULT_TEMPLATES[TEMPLATE_PROPERTY_MANAGER_INVITE]
+    admin = DEFAULT_TEMPLATES[TEMPLATE_ADMINISTRATOR_INVITE]
+    assert "Property Manager" in pm["html_body"]
+    assert "ejecutas" in pm["html_body"].casefold()
+    assert "TuComité Multifamily" in pm["html_body"]
+    assert "no vota un comité" in pm["html_body"].casefold()
+    assert "presidente del comité" not in pm["html_body"].casefold()
+    assert "Regístrate" in pm["html_body"]
+    assert pm["html_body"] != admin["html_body"]
+    assert "administrador" not in pm["subject"].casefold()
+
+
 def test_building_invite_defaults_include_register_button() -> None:
+    from app.domain.email_templates import TEMPLATE_PROPERTY_MANAGER_INVITE
+
     for key in (
         TEMPLATE_COMMITTEE_INVITE,
         TEMPLATE_ADMINISTRATOR_INVITE,
         TEMPLATE_CARETAKER_INVITE,
         TEMPLATE_RESIDENT_INVITE,
+        TEMPLATE_PROPERTY_MANAGER_INVITE,
     ):
         html = DEFAULT_TEMPLATES[key]["html_body"]
         assert "Regístrate" in html

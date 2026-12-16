@@ -9,6 +9,7 @@ from app.domain.email_templates import (
     TEMPLATE_COMMITTEE_INVITE,
     TEMPLATE_PLATFORM_INVITE,
     TEMPLATE_PLATFORM_INVITE_MULTIFAMILY,
+    TEMPLATE_PROPERTY_MANAGER_INVITE,
     TEMPLATE_RESIDENT_INVITE,
     TEMPLATE_MANAGEMENT_TASK_ASSIGNED,
     TEMPLATE_MANAGEMENT_TASK_STATUS_CHANGED,
@@ -158,6 +159,46 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Estás participando en nuestras primeras experiencias con edificios reales. Queremos escucharte, acompañarte y mejorar la herramienta junto a ustedes.</p>
               <p style="margin:0 0 8px;font-size:15px;line-height:1.6;">¿Necesitas ayuda para comenzar?</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Solicita una video llamada con nuestro equipo para guiarte y acompañarte:<br />
+              <a href="mailto:hola@tucomite.cl" style="color:#1554d1;">hola@tucomite.cl</a><br />
+              +56 9 5801 6449</p>
+              <p style="margin:0;font-size:15px;line-height:1.6;"><strong>Bienvenido a una operación más simple, conectada y con seguimiento.</strong></p>
+            """,
+        ),
+    },
+    TEMPLATE_PROPERTY_MANAGER_INVITE: {
+        "name": "Invitación Property Manager",
+        "subject": "¡Bienvenido a TuComité Multifamily! Te invitaron como Property Manager",
+        "html_body": _shell(
+            title="Invitación Property Manager",
+            logo_alt="TuComité Multifamily",
+            tagline="Para edificios multifamily",
+            team_label="Equipo TuComité Multifamily",
+            footer_note="Edificios multifamily mejor conectados.",
+            inner="""
+              <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola, {{name}}:</p>
+              <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#001545;">¡Bienvenido a TuComité Multifamily!</p>
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">El Owner de <strong>{{building_name}}</strong> te invitó a operar el edificio como <strong>Property Manager</strong>.</p>
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">En un multifamily 100% en arriendo no vota un comité: <strong>decide el Owner</strong> y <strong>tú ejecutas</strong>. TuComité Multifamily ordena el mismo flujo —abrir, decidir, dejar constancia y ver que se cumpla— para que cargues datos, informes y cierres sin retrabajo en correo o Excel.</p>
+              <p style="margin:0 0 8px;font-size:15px;line-height:1.6;"><strong>¿Qué podrás hacer como Property Manager?</strong></p>
+              <ul style="margin:0 0 18px;padding-left:20px;font-size:15px;line-height:1.65;">
+                <li>Cargar datos de unidades, contratos, renovaciones y rotaciones.</li>
+                <li>Ejecutar lo que el Owner aprueba (precios, gastos, términos) y dejar constancia.</li>
+                <li>Informar avances, cerrar temas y registrar postventas o reacondicionamientos.</li>
+                <li>Seguir cobranza, renovaciones y reuniones con plazos e historial.</li>
+                <li>Recibir avisos cuando algo vence (actas, cartas, compromisos) sin chasear a mano.</li>
+              </ul>
+              <p style="margin:0 0 8px;font-size:15px;line-height:1.6;"><strong>Para comenzar:</strong></p>
+"""
+            + _register_cta()
+            + """
+              <ol style="margin:0 0 18px;padding-left:20px;font-size:15px;line-height:1.65;">
+                <li>Toca <strong>Regístrate</strong> y crea tu contraseña.</li>
+                <li>Entra al panel de <strong>{{building_name}}</strong> como Property Manager.</li>
+                <li>Revisa lo pendiente de ejecutar y comienza a cargar o cerrar según el flujo del Owner.</li>
+              </ol>
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;"><strong>Menos retrabajo. Más seguimiento. El Owner decide; tú ejecutas.</strong></p>
+              <p style="margin:0 0 8px;font-size:15px;line-height:1.6;">¿Necesitas ayuda para comenzar?</p>
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Escríbenos:<br />
               <a href="mailto:hola@tucomite.cl" style="color:#1554d1;">hola@tucomite.cl</a><br />
               +56 9 5801 6449</p>
               <p style="margin:0;font-size:15px;line-height:1.6;"><strong>Bienvenido a una operación más simple, conectada y con seguimiento.</strong></p>

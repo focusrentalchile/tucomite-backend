@@ -118,8 +118,19 @@ STARTER_ROLES: dict[str, frozenset[str]] = {
             "users.delete",
         }
     ),
-    # Multifamily property manager. Stub permissions until product screens land.
-    "property_manager": frozenset({"notifications.receive"}),
+    # Multifamily property manager. Temas like residential client (execute / vote / assign).
+    "property_manager": frozenset(
+        {
+            "notifications.receive",
+            "matters.create",
+            "matters.comment",
+            "agreements.vote",
+            "tasks.assign",
+            "progress.view",
+            "progress.update",
+            "documents.view",
+        }
+    ),
     # Multifamily landing team. Stub permissions until product screens land.
     "landing_team": frozenset({"notifications.receive"}),
 }

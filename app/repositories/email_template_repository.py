@@ -77,6 +77,13 @@ class SqlEmailTemplateRepository:
                     row.name = defaults["name"]
                     row.subject = defaults["subject"]
                     row.html_body = defaults["html_body"]
+                if key == "property_manager_invite" and (
+                    "Property Manager" not in (row.html_body or "")
+                    or "Regístrate" not in (row.html_body or "")
+                ):
+                    row.name = defaults["name"]
+                    row.subject = defaults["subject"]
+                    row.html_body = defaults["html_body"]
                 if key in {
                     "committee_invite",
                     "administrator_invite",

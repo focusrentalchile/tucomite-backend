@@ -202,7 +202,8 @@ class InvitationService:
             opened_at=None,
             registered_at=None,
             created_at=_now_iso(),
-            client_type_id=None,
+            # Carry building type so email chrome/logo match multifamily vs residential.
+            client_type_id=client.client_type_id or client.client_type or None,
         )
         self._repository.add(record)
         result = self._send(record)
@@ -408,7 +409,14 @@ class InvitationService:
         site_url = (platform.public_site_url or settings.public_site_url or "https://tucomite.cl").rstrip(
             "/"
         )
-        is_multifamily = (record.client_type_id or "").casefold() == "multifamily"
+        type_key = (record.client_type_id or "").casefold()
+        if not type_key and record.client_id:
+            building = SqlClientRepository(self._db).get_client(record.client_id)
+            if building is not None:
+                type_key = (building.client_type or building.client_type_id or "").casefold()
+        is_multifamily = type_key == "multifamily" or (
+            record.role_key or ""
+        ).casefold() in {"owner", "property_manager", "landing_team"}
         logo_url = (
             f"{site_url}/logo-email-multifamily.png"
             if is_multifamily

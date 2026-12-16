@@ -6,7 +6,8 @@ from app.repositories.committee_repository import SqlCommitteeRepository
 
 # Role keys that may manage topics and sit as committee voters.
 # Building owner (client) is a committee member and may vote.
-COMMITTEE_CAPABLE_ROLES = frozenset({"committee", "client", "admin_assistant"})
+# Multifamily Property Manager uses Temas like client (execute / vote / assign).
+COMMITTEE_CAPABLE_ROLES = frozenset({"committee", "client", "admin_assistant", "property_manager"})
 
 # Catalog keys that unlock committee-style topic work for custom roles.
 COMMITTEE_PERMISSIONS = frozenset({"matters.create", "matters.comment", "agreements.vote"})
