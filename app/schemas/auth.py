@@ -10,6 +10,12 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=6, max_length=128)
 
 
+class EnterSessionRequest(BaseModel):
+    """Target user the platform super admin wants to open in this browser."""
+
+    user_id: str = Field(min_length=1, max_length=36)
+
+
 class ChangePasswordRequest(BaseModel):
     """New password pair required after a temporary invite password."""
 
@@ -47,6 +53,8 @@ class LoginResponse(BaseModel):
     # residential | multifamily — drives branding (logo) in the admin SPA.
     client_type: str | None = None
     client_type_id: str | None = None
+    # Present when a super admin is browsing as another user in this browser only.
+    impersonator_id: str | None = None
 
 
 class ForgotPasswordRequest(BaseModel):

@@ -8,7 +8,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
-from app.api.deps import SESSION_USER_KEY, Actor, get_current_actor
+from app.api.deps import (
+    SESSION_IMPERSONATOR_KEY,
+    SESSION_USER_KEY,
+    Actor,
+    get_current_actor,
+)
 from app.core.database import get_db
 from app.domain.access import UserRecord
 from app.domain.license import evaluate_license
@@ -17,6 +22,7 @@ from app.repositories.client_repository import SqlClientRepository
 from app.schemas.auth import (
     ActivateAccountRequest,
     ChangePasswordRequest,
+    EnterSessionRequest,
     ForgotPasswordRequest,
     LoginRequest,
     LoginResponse,
@@ -38,6 +44,7 @@ def _login_response(
     is_super_admin: bool,
     is_committee_member: bool,
     client,
+    impersonator_id: str | None = None,
 ) -> LoginResponse:
     license = (
         None
@@ -67,6 +74,43 @@ def _login_response(
         identification_number=user.rut or "",
         client_type=client_type,
         client_type_id=client_type_id,
+        impersonator_id=impersonator_id,
+    )
+
+
+def _impersonator_from_request(request: Request) -> str | None:
+    value = request.session.get(SESSION_IMPERSONATOR_KEY)
+    return str(value) if value else None
+
+
+def _bind_browser_session(
+    request: Request,
+    db: Session,
+    access: SqlAccessRepository,
+    *,
+    user: UserRecord,
+    role,
+    client,
+    impersonator_id: str | None = None,
+) -> LoginResponse:
+    """Point this browser cookie at ``user``. Other browsers keep their own cookies."""
+    user, role = migrate_user_to_multifamily_owner(access, user, role, client=client)
+    request.session.clear()
+    request.session[SESSION_USER_KEY] = user.id
+    if impersonator_id:
+        request.session[SESSION_IMPERSONATOR_KEY] = impersonator_id
+    role_key, permission_set = resolve_session_role(access, role, client=client)
+    permissions = sorted(permission_set)
+    if not role.system:
+        ensure_committee_access(db, user.id, role.name, permission_set)
+    return _login_response(
+        user=user,
+        role_key=role_key,
+        permissions=permissions,
+        is_super_admin=role.system,
+        is_committee_member=is_listed_committee_member(db, user.id),
+        client=client,
+        impersonator_id=impersonator_id,
     )
 
 
@@ -99,19 +143,12 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)) -
         if license.status == "inactive":
             raise HTTPException(status_code=403, detail="license_inactive")
 
-    user, role = migrate_user_to_multifamily_owner(access, user, role, client=client)
-    request.session.clear()
-    request.session[SESSION_USER_KEY] = user.id
-    role_key, permission_set = resolve_session_role(access, role, client=client)
-    permissions = sorted(permission_set)
-    if not role.system:
-        ensure_committee_access(db, user.id, role.name, permission_set)
-    return _login_response(
+    return _bind_browser_session(
+        request,
+        db,
+        access,
         user=user,
-        role_key=role_key,
-        permissions=permissions,
-        is_super_admin=role.system,
-        is_committee_member=is_listed_committee_member(db, user.id),
+        role=role,
         client=client,
     )
 
@@ -121,6 +158,87 @@ def logout(request: Request) -> Response:
     """Clear the session cookie."""
     request.session.clear()
     return Response(status_code=204)
+
+
+@router.post("/enter-session", response_model=LoginResponse)
+def enter_session(
+    body: EnterSessionRequest,
+    request: Request,
+    actor: Actor = Depends(get_current_actor),
+    db: Session = Depends(get_db),
+) -> LoginResponse:
+    """Open another user's session in this browser only (super admin support tool).
+
+    Does not invalidate cookies on other devices, so the person stays signed in
+    wherever they already are.
+    """
+    existing_impersonator = _impersonator_from_request(request)
+    if actor.is_super_admin:
+        impersonator_id = actor.user_id
+    elif existing_impersonator:
+        impersonator_id = existing_impersonator
+    else:
+        raise HTTPException(status_code=403, detail="Forbidden.")
+
+    access = SqlAccessRepository(db)
+    target = access.get_user(body.user_id)
+    if target is None or target.account_closed_at:
+        raise HTTPException(status_code=404, detail="User not found.")
+    if target.id == impersonator_id:
+        raise HTTPException(status_code=400, detail="Cannot enter your own session.")
+    role = access.get_role(target.role_id)
+    if role is None:
+        raise HTTPException(status_code=503, detail="Role is not available.")
+    if role.system:
+        raise HTTPException(status_code=403, detail="Cannot enter a system account.")
+
+    client = SqlClientRepository(db).get_client(target.client_id) if target.client_id else None
+    if target.client_id:
+        if client is None:
+            raise HTTPException(status_code=403, detail="license_inactive")
+        license = evaluate_license(client.license_starts_at, client.license_ends_at)
+        if license.status == "inactive":
+            raise HTTPException(status_code=403, detail="license_inactive")
+
+    return _bind_browser_session(
+        request,
+        db,
+        access,
+        user=target,
+        role=role,
+        client=client,
+        impersonator_id=impersonator_id,
+    )
+
+
+@router.post("/exit-session", response_model=LoginResponse)
+def exit_session(
+    request: Request,
+    _: Actor = Depends(get_current_actor),
+    db: Session = Depends(get_db),
+) -> LoginResponse:
+    """Return this browser to the super admin who opened the entered session."""
+    impersonator_id = _impersonator_from_request(request)
+    if not impersonator_id:
+        raise HTTPException(status_code=400, detail="Not impersonating.")
+    access = SqlAccessRepository(db)
+    user = access.get_user(impersonator_id)
+    if user is None or user.account_closed_at:
+        request.session.clear()
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    role = access.get_role(user.role_id)
+    if role is None or not role.system:
+        request.session.clear()
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    client = SqlClientRepository(db).get_client(user.client_id) if user.client_id else None
+    return _bind_browser_session(
+        request,
+        db,
+        access,
+        user=user,
+        role=role,
+        client=client,
+    )
 
 
 @router.post("/activate", response_model=LoginResponse)
@@ -148,19 +266,12 @@ def activate_account(
         license = evaluate_license(client.license_starts_at, client.license_ends_at)
         if license.status == "inactive":
             raise HTTPException(status_code=403, detail="license_inactive")
-    activated, role = migrate_user_to_multifamily_owner(access, activated, role, client=client)
-    request.session.clear()
-    request.session[SESSION_USER_KEY] = activated.id
-    role_key, permission_set = resolve_session_role(access, role, client=client)
-    permissions = sorted(permission_set)
-    if not role.system:
-        ensure_committee_access(db, activated.id, role.name, permission_set)
-    return _login_response(
+    return _bind_browser_session(
+        request,
+        db,
+        access,
         user=activated,
-        role_key=role_key,
-        permissions=permissions,
-        is_super_admin=role.system,
-        is_committee_member=is_listed_committee_member(db, activated.id),
+        role=role,
         client=client,
     )
 
@@ -168,6 +279,7 @@ def activate_account(
 @router.post("/change-password", response_model=LoginResponse)
 def change_password(
     body: ChangePasswordRequest,
+    request: Request,
     actor: Actor = Depends(get_current_actor),
     db: Session = Depends(get_db),
 ) -> LoginResponse:
@@ -202,11 +314,13 @@ def change_password(
         is_super_admin=actor.is_super_admin,
         is_committee_member=is_listed_committee_member(db, updated.id),
         client=client,
+        impersonator_id=_impersonator_from_request(request),
     )
 
 
 @router.get("/session", response_model=LoginResponse)
 def read_session(
+    request: Request,
     actor: Actor = Depends(get_current_actor),
     db: Session = Depends(get_db),
 ) -> LoginResponse:
@@ -237,6 +351,7 @@ def read_session(
         is_super_admin=actor.is_super_admin,
         is_committee_member=is_listed_committee_member(db, user.id),
         client=client,
+        impersonator_id=_impersonator_from_request(request),
     )
 
 

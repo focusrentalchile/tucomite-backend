@@ -34,6 +34,8 @@ from app.services.report_service import ReportService
 from app.services.topic_service import TopicService
 
 SESSION_USER_KEY = "user_id"
+# Set when a platform super admin opens another person's session in this browser only.
+SESSION_IMPERSONATOR_KEY = "impersonator_id"
 
 
 class Actor(NamedTuple):

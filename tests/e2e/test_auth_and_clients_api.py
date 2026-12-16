@@ -13,6 +13,34 @@ from tests.helpers.platform_accounts import DEMO_ADMIN_EMAIL, SEED_PASSWORD, SUP
 client = TestClient(app)
 
 
+def test_super_admin_enters_user_session_without_killing_other_cookies() -> None:
+    """Entering a session only rewrites this TestClient cookie, not a parallel one."""
+    user_browser = TestClient(app)
+    login_as_demo_admin(user_browser)
+    before = user_browser.get("/api/v1/auth/session")
+    assert before.status_code == 200
+    demo_email = before.json()["email"]
+    demo_id = before.json()["id"]
+
+    admin_browser = TestClient(app)
+    login_as_super_admin(admin_browser)
+    entered = admin_browser.post("/api/v1/auth/enter-session", json={"user_id": demo_id})
+    assert entered.status_code == 200, entered.text
+    assert entered.json()["email"] == demo_email
+    assert entered.json()["is_super_admin"] is False
+    assert entered.json()["impersonator_id"]
+
+    # The person's own browser session stays intact.
+    still = user_browser.get("/api/v1/auth/session")
+    assert still.status_code == 200
+    assert still.json()["id"] == demo_id
+
+    exited = admin_browser.post("/api/v1/auth/exit-session")
+    assert exited.status_code == 200, exited.text
+    assert exited.json()["is_super_admin"] is True
+    assert exited.json().get("impersonator_id") in (None, "")
+
+
 def test_login_rejects_bad_password_and_accepts_seeded_accounts() -> None:
     rejected = client.post(
         "/api/v1/auth/login",
