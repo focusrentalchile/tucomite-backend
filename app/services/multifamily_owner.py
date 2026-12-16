@@ -7,7 +7,15 @@ from dataclasses import replace
 from app.domain.access import RoleRecord, UserRecord
 from app.repositories.access_repository import AccessRepository
 
-OWNER_FALLBACK_PERMISSIONS: frozenset[str] = frozenset({"notifications.receive", "approvals.view"})
+OWNER_FALLBACK_PERMISSIONS: frozenset[str] = frozenset(
+    {
+        "notifications.receive",
+        "approvals.view",
+        "users.view",
+        "users.create",
+        "users.delete",
+    }
+)
 
 
 def is_multifamily_client(client) -> bool:

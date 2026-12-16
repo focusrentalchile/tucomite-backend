@@ -108,8 +108,16 @@ STARTER_ROLES: dict[str, frozenset[str]] = {
     "client": CLIENT_PERMISSIONS,
     # Same tools as client; assignable (the owner role itself is not).
     "admin_assistant": CLIENT_PERMISSIONS,
-    # Multifamily owner (invited by super admin). Inicio + Aprobaciones for now.
-    "owner": frozenset({"notifications.receive", "approvals.view"}),
+    # Multifamily owner (invited by super admin). Inicio, Aprobaciones, Usuarios e Invitaciones.
+    "owner": frozenset(
+        {
+            "notifications.receive",
+            "approvals.view",
+            "users.view",
+            "users.create",
+            "users.delete",
+        }
+    ),
     # Multifamily property manager. Stub permissions until product screens land.
     "property_manager": frozenset({"notifications.receive"}),
     # Multifamily landing team. Stub permissions until product screens land.
