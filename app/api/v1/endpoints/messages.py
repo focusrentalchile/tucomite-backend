@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
-from app.api.deps import Actor, get_current_actor, require_permission
+from app.api.deps import Actor, forbid_impersonating, get_current_actor, require_permission
 from app.core.database import get_db
 from app.domain.messages import InvalidMessageStatus, MessageNotFound, MessageTypeNotFound
 from app.repositories.access_repository import SqlAccessRepository
@@ -303,6 +303,7 @@ def open_message(
     message_id: str,
     service: MessageService = Depends(get_message_service),
     _: Actor = Depends(require_permission("messages", "manage")),
+    __: None = Depends(forbid_impersonating),
 ) -> MessageResponse:
     """Administrator opens a card; Enviado becomes Visto."""
     try:

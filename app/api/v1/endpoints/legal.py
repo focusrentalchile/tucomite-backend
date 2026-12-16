@@ -3,11 +3,11 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
-from app.api.deps import Actor, get_db, require_permission
+from app.api.deps import Actor, get_db, is_impersonating, require_permission
 from app.domain.legal import (
     LegalCaseAttachmentRecord,
     LegalCaseInboxState,
@@ -222,6 +222,7 @@ def read_legal_cases(
 @router.post("/legal-cases", response_model=LegalCaseResponse, status_code=201)
 def create_legal_case(
     body: CreateLegalCaseRequest,
+    request: Request,
     actor: Actor = Depends(require_permission("legal", "view")),
     db: Session = Depends(get_db),
 ) -> LegalCaseResponse:
@@ -239,7 +240,8 @@ def create_legal_case(
         attachments=[item.model_dump() for item in body.attachments],
     )
     _notify_legal_counsel(db, case=case)
-    service.mark_case_seen(case.id, actor.user_id)
+    if not is_impersonating(request):
+        service.mark_case_seen(case.id, actor.user_id)
     stored = service.list_attachments_for_cases([case.id])
     return _case_response(case, stored)
 
@@ -273,6 +275,7 @@ def update_legal_case(
 @router.post("/legal-cases/{case_id}/open", response_model=LegalCaseResponse)
 def open_legal_case(
     case_id: str,
+    request: Request,
     actor: Actor = Depends(require_permission("legal", "view")),
     db: Session = Depends(get_db),
 ) -> LegalCaseResponse:
@@ -285,7 +288,8 @@ def open_legal_case(
         case = service.open_case(
             case_id,
             client_id=scope,
-            viewer_user_id=actor.user_id,
+            # Ghost sessions must not clear unread badges for the real person.
+            viewer_user_id=None if is_impersonating(request) else actor.user_id,
         )
         messages = service.list_messages(case_id, client_id=scope)
     except LegalCaseNotFound as error:
@@ -320,6 +324,7 @@ def read_legal_case_messages(
 def create_legal_case_message(
     case_id: str,
     body: CreateLegalCaseMessageRequest,
+    request: Request,
     actor: Actor = Depends(require_permission("legal", "view")),
     db: Session = Depends(get_db),
 ) -> LegalCaseResponse:
@@ -344,7 +349,8 @@ def create_legal_case_message(
             audio_duration_ms=body.audio_duration_ms,
         )
         messages = service.list_messages(case_id, client_id=scope)
-        service.mark_case_seen(case.id, actor.user_id)
+        if not is_impersonating(request):
+            service.mark_case_seen(case.id, actor.user_id)
     except LegalCaseNotFound as error:
         raise HTTPException(status_code=404, detail="Legal case not found.") from error
     except ValueError as error:

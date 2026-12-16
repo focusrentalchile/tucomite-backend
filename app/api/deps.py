@@ -38,6 +38,17 @@ SESSION_USER_KEY = "user_id"
 SESSION_IMPERSONATOR_KEY = "impersonator_id"
 
 
+def is_impersonating(request: Request) -> bool:
+    """True when this browser cookie is a ghost session entered by a super admin."""
+    return bool(request.session.get(SESSION_IMPERSONATOR_KEY))
+
+
+def forbid_impersonating(request: Request) -> None:
+    """Block write-side “seen/read” actions so ghost browsing never clears bells."""
+    if is_impersonating(request):
+        raise HTTPException(status_code=403, detail="impersonation_read_only")
+
+
 class Actor(NamedTuple):
     """The person performing the request."""
 

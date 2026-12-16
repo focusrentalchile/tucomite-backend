@@ -11,7 +11,14 @@ from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 
-from app.api.deps import Actor, get_current_actor, get_topic_service, require_committee_member, require_permission
+from app.api.deps import (
+    Actor,
+    forbid_impersonating,
+    get_current_actor,
+    get_topic_service,
+    require_committee_member,
+    require_permission,
+)
 from app.core.database import get_db
 from app.domain.topics import (
     CLOSED_STATUS_ID,
@@ -1085,6 +1092,7 @@ def mark_opinions_seen(
     service: TopicService = Depends(get_topic_service),
     actor: Actor = Depends(require_permission("matters", "comment")),
     _: Actor = Depends(require_committee_member),
+    __: None = Depends(forbid_impersonating),
 ) -> SeenOpinionsResponse:
     """Mark every current opinion of one topic as seen for the signed-in person."""
     try:

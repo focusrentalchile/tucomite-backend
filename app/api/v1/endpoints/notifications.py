@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.deps import Actor, get_current_actor
+from app.api.deps import Actor, forbid_impersonating, get_current_actor
 from app.core.database import get_db
 from app.repositories.notification_repository import SqlNotificationRepository
 from app.schemas.notifications import NotificationListResponse, NotificationResponse
@@ -36,6 +36,7 @@ def list_notifications(
 def mark_all_notifications_read(
     actor: Actor = Depends(get_current_actor),
     db: Session = Depends(get_db),
+    _: None = Depends(forbid_impersonating),
 ) -> dict[str, int]:
     """Mark every unread notice for the signed-in person as read."""
     updated = SqlNotificationRepository(db).mark_all_read(actor.user_id)
@@ -47,6 +48,7 @@ def mark_notification_read(
     notification_id: str,
     actor: Actor = Depends(get_current_actor),
     db: Session = Depends(get_db),
+    _: None = Depends(forbid_impersonating),
 ) -> NotificationResponse:
     """Mark one notice as read."""
     record = SqlNotificationRepository(db).mark_read(notification_id, actor.user_id)

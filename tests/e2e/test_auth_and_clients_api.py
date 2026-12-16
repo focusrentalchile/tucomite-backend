@@ -41,6 +41,24 @@ def test_super_admin_enters_user_session_without_killing_other_cookies() -> None
     assert exited.json().get("impersonator_id") in (None, "")
 
 
+def test_ghost_session_cannot_clear_notification_bells() -> None:
+    """Entered sessions are read-only for mark-read so the real person keeps campanitas."""
+    admin_browser = TestClient(app)
+    login_as_super_admin(admin_browser)
+    users = admin_browser.get("/api/v1/users")
+    assert users.status_code == 200
+    target = next(
+        (item for item in users.json()["items"] if item.get("email") == DEMO_ADMIN_EMAIL),
+        None,
+    )
+    assert target is not None
+    entered = admin_browser.post("/api/v1/auth/enter-session", json={"user_id": target["id"]})
+    assert entered.status_code == 200, entered.text
+    blocked = admin_browser.post("/api/v1/notifications/read-all")
+    assert blocked.status_code == 403
+    assert blocked.json()["detail"] == "impersonation_read_only"
+
+
 def test_login_rejects_bad_password_and_accepts_seeded_accounts() -> None:
     rejected = client.post(
         "/api/v1/auth/login",
