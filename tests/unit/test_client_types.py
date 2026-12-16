@@ -63,7 +63,10 @@ class MemoryClients:
 class MemoryAccess:
     def __init__(self) -> None:
         self.users: dict[str, UserRecord] = {}
-        self.roles = [RoleRecord(id="role-client", name="client", system=False, permissions=frozenset())]
+        self.roles = [
+            RoleRecord(id="role-client", name="client", system=False, permissions=frozenset()),
+            RoleRecord(id="role-owner", name="owner", system=False, permissions=frozenset({"notifications.receive"})),
+        ]
 
     def list_roles(self):
         return self.roles
@@ -99,7 +102,7 @@ def test_create_client_stores_multifamily_type(monkeypatch) -> None:
     clients = MemoryClients()
     service = ClientService(clients, access, MemoryTypes())
 
-    client, _user = service.create_client(
+    client, user = service.create_client(
         name="Torre Multifamily",
         email="owner@multi.cl",
         password="clave123",
@@ -113,6 +116,7 @@ def test_create_client_stores_multifamily_type(monkeypatch) -> None:
     assert client.client_type_id == MULTIFAMILY_CLIENT_TYPE_ID
     assert client.client_type == "multifamily"
     assert clients.clients[client.id].client_type_id == MULTIFAMILY_CLIENT_TYPE_ID
+    assert user.role_id == "role-owner"
 
 
 def test_create_client_rejects_unknown_type(monkeypatch) -> None:

@@ -119,12 +119,18 @@ class ClientService:
 
         # Roles only (committee, administrator, resident, …). Users join later by invite.
         _ensure_starter_roles(self._access, access_catalog.permission_keys())
+        # Residential buildings use `client`; multifamily buildings use `owner`.
+        owner_role_name = "owner" if resolved_type_key == "multifamily" else "client"
         owner_role = next(
-            (role for role in self._access.list_roles() if role.name.casefold() == "client"),
+            (
+                role
+                for role in self._access.list_roles()
+                if role.name.casefold() == owner_role_name
+            ),
             None,
         )
         if owner_role is None:
-            raise UnknownRole("client")
+            raise UnknownRole(owner_role_name)
 
         client_id = str(uuid.uuid4())
         user_id = str(uuid.uuid4())

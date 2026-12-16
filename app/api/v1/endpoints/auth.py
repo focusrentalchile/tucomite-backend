@@ -43,6 +43,8 @@ def _login_response(
         if is_super_admin or client is None
         else evaluate_license(client.license_starts_at, client.license_ends_at)
     )
+    client_type = None if client is None else getattr(client, "client_type", None)
+    client_type_id = None if client is None else getattr(client, "client_type_id", None)
     return LoginResponse(
         id=user.id,
         full_name=user.full_name,
@@ -62,6 +64,8 @@ def _login_response(
         must_change_password=bool(user.must_change_password),
         avatar_url=user.avatar_url or "",
         identification_number=user.rut or "",
+        client_type=client_type,
+        client_type_id=client_type_id,
     )
 
 

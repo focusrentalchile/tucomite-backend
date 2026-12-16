@@ -107,7 +107,9 @@ def test_create_platform_stores_client_type() -> None:
         client_type_id="multifamily",
     )
     assert record.client_type_id == "multifamily"
+    assert record.role_key == "owner"
     assert repo.added[0].client_type_id == "multifamily"
+    assert repo.added[0].role_key == "owner"
 
 
 def test_list_for_actor_hides_platform_invites_from_client() -> None:

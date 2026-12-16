@@ -44,6 +44,9 @@ class LoginResponse(BaseModel):
     must_change_password: bool = False
     avatar_url: str = ""
     identification_number: str = ""
+    # residential | multifamily — drives branding (logo) in the admin SPA.
+    client_type: str | None = None
+    client_type_id: str | None = None
 
 
 class ForgotPasswordRequest(BaseModel):

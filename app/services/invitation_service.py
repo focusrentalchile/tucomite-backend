@@ -115,7 +115,8 @@ class InvitationService:
             name=cleaned_name,
             email=cleaned_email,
             building_name="",
-            role_key="client",
+            # Multifamily platform invites create the Owner account on accept.
+            role_key="owner" if cleaned_type == "multifamily" else "client",
             client_id=None,
             invited_by_user_id=invited_by_user_id,
             token=secrets.token_urlsafe(32),

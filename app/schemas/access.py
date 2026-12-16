@@ -67,6 +67,8 @@ class MeResponse(UserResponse):
     permissions: list[str] = []
     is_committee_member: bool
     is_super_admin: bool = False
+    client_type: str | None = None
+    client_type_id: str | None = None
 
 
 class UserListResponse(BaseModel):

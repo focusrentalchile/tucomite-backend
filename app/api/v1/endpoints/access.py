@@ -120,6 +120,11 @@ def read_me(
     role_key = "super_admin" if actor.is_super_admin else role_name
     if not actor.is_super_admin:
         ensure_committee_access(db, user.id, role_name, actor.permissions)
+    client = None
+    if user.client_id:
+        from app.repositories.client_repository import SqlClientRepository
+
+        client = SqlClientRepository(db).get_client(user.client_id)
     return MeResponse(
         id=user.id,
         full_name=user.full_name,
@@ -132,6 +137,8 @@ def read_me(
         client_id=user.client_id,
         floor_number=user.floor_number,
         apartment_number=user.apartment_number,
+        client_type=None if client is None else getattr(client, "client_type", None),
+        client_type_id=None if client is None else getattr(client, "client_type_id", None),
     )
 
 

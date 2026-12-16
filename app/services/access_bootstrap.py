@@ -17,8 +17,9 @@ DEMO_CLIENT_EMAIL = "client@tucomite.cl"
 LEGACY_DEMO_CLIENT_EMAIL = "admin@tucomite.cl"
 
 # English role keys. The admin site translates them in the Spanish locale.
-# Default building roles: committee, caretaker, resident, legal, client,
+# Residential building roles: committee, caretaker, resident, legal, client,
 # admin_assistant (Asistente de administrador), administrator.
+# Multifamily building roles: owner, property_manager, landing_team, resident.
 CLIENT_PERMISSIONS: frozenset[str] = frozenset(
     {
         "agreements.view",
@@ -107,11 +108,17 @@ STARTER_ROLES: dict[str, frozenset[str]] = {
     "client": CLIENT_PERMISSIONS,
     # Same tools as client; assignable (the owner role itself is not).
     "admin_assistant": CLIENT_PERMISSIONS,
+    # Multifamily owner (invited by super admin). Inicio only for now.
+    "owner": frozenset({"notifications.receive"}),
+    # Multifamily property manager. Stub permissions until product screens land.
+    "property_manager": frozenset({"notifications.receive"}),
+    # Multifamily landing team. Stub permissions until product screens land.
+    "landing_team": frozenset({"notifications.receive"}),
 }
 
 # Shown on /roles. Not offered when assigning a role in Usuarios (one owner per building).
 HIDDEN_ROLES: frozenset[str] = frozenset()
-NON_ASSIGNABLE_ROLES: frozenset[str] = frozenset({"client"})
+NON_ASSIGNABLE_ROLES: frozenset[str] = frozenset({"client", "owner"})
 
 
 def bootstrap_access(
