@@ -1064,11 +1064,21 @@ def delete_topic(
     _: Actor = Depends(require_committee_member),
     db: Session = Depends(get_db),
 ) -> Response:
-    """Passively archive one open topic and notify the client and committee."""
+    """Passively archive one topic and notify the client and committee.
+
+    Residential: only Abiertos. Multifamily (Owner / Property Manager): any status.
+    """
+    from app.domain.multifamily_topics import is_multifamily_topic_category
+
     topic = SqlTopicRepository(db).get_topic(topic_id)
     if topic is None:
         raise HTTPException(status_code=404, detail="Topic not found.") from None
-    if topic.status_id != OPEN_STATUS_ID:
+    building = SqlClientRepository(db).get_client(topic.client_id) if topic.client_id else None
+    is_multifamily = bool(
+        (building and (building.client_type or "").casefold() == "multifamily")
+        or is_multifamily_topic_category(topic.category_key)
+    )
+    if not is_multifamily and topic.status_id != OPEN_STATUS_ID:
         raise HTTPException(
             status_code=409,
             detail="Only topics in Abiertos can be deleted.",
