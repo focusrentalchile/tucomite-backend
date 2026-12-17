@@ -388,10 +388,11 @@ class TopicService:
         )
         self._repository.save_topic(topic)
         if attachments is not None:
-            self._repository.replace_attachments(
-                topic.id,
-                self._normalize_attachments(topic.id, attachments),
-            )
+            normalized = self._normalize_attachments(topic.id, attachments)
+            # Empty payload + leftover attachment_name usually means the client saved
+            # before detail media loaded — keep existing files instead of wiping them.
+            if normalized or not (attachment_name or "").strip():
+                self._repository.replace_attachments(topic.id, normalized)
         return topic
 
     def move_topic(

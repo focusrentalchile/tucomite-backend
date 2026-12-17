@@ -257,6 +257,64 @@ def test_create_topic_stores_attachments() -> None:
     assert {item.kind for item in stored} == {"image", "file"}
 
 
+def test_update_topic_keeps_attachments_when_empty_payload_has_name() -> None:
+    repository = InMemoryTopicRepository()
+    ensure_topic_statuses(repository)
+    service = TopicService(repository)
+    topic = service.create_topic(
+        title="Luminarias",
+        description="Están apagadas.",
+        category_key="security",
+        attachment_name="luz.png",
+        decision="¿Pedimos cotizaciones?",
+        attachments=[
+            {"kind": "image", "name": "luz.png", "url": "data:image/png;base64,aaa"},
+        ],
+    )
+
+    service.update_topic(
+        topic.id,
+        title="Luminarias LED",
+        description="Están apagadas.",
+        category_key="security",
+        attachment_name="luz.png",
+        decision="¿Pedimos cotizaciones?",
+        attachments=[],
+    )
+
+    stored = service.list_attachments_for_topics([topic.id])
+    assert len(stored) == 1
+    assert stored[0].name == "luz.png"
+
+
+def test_update_topic_clears_attachments_when_name_and_payload_empty() -> None:
+    repository = InMemoryTopicRepository()
+    ensure_topic_statuses(repository)
+    service = TopicService(repository)
+    topic = service.create_topic(
+        title="Luminarias",
+        description="Están apagadas.",
+        category_key="security",
+        attachment_name="luz.png",
+        decision="¿Pedimos cotizaciones?",
+        attachments=[
+            {"kind": "image", "name": "luz.png", "url": "data:image/png;base64,aaa"},
+        ],
+    )
+
+    service.update_topic(
+        topic.id,
+        title="Luminarias",
+        description="Están apagadas.",
+        category_key="security",
+        attachment_name="",
+        decision="¿Pedimos cotizaciones?",
+        attachments=[],
+    )
+
+    assert service.list_attachments_for_topics([topic.id]) == []
+
+
 def test_delete_own_opinion() -> None:
     repository = InMemoryTopicRepository()
     ensure_topic_statuses(repository)
