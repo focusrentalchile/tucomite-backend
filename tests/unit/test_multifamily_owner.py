@@ -50,6 +50,10 @@ def test_resolve_session_role_maps_legacy_client_to_owner() -> None:
             {
                 "notifications.receive",
                 "approvals.view",
+                "matters.create",
+                "matters.comment",
+                "agreements.view",
+                "progress.view",
                 "users.view",
                 "users.create",
                 "users.delete",

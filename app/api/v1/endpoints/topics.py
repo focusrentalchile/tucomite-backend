@@ -615,6 +615,21 @@ def create_topic(
                 status_code=422,
                 detail="Multifamily category_id must be price, expense, collection, or rotation.",
             )
+        due_date = (body.due_date or "").strip()
+        if not due_date:
+            raise HTTPException(
+                status_code=422,
+                detail="Multifamily topics require a due_date (YYYY-MM-DD).",
+            )
+        try:
+            from datetime import date as date_cls
+
+            date_cls.fromisoformat(due_date)
+        except ValueError as error:
+            raise HTTPException(
+                status_code=422,
+                detail="due_date must be a valid YYYY-MM-DD date.",
+            ) from error
         category_key = category_id
         multifamily_category_id = category_id
         decision = ""
@@ -626,6 +641,7 @@ def create_topic(
         vote_options: list = []
         priority_id = body.priority_id or 2
     else:
+        due_date = (body.due_date or "").strip() or None
         category_key = (body.category_key or body.category_id or "").strip()
         if not category_key:
             raise HTTPException(status_code=422, detail="Category is required.")
@@ -665,6 +681,7 @@ def create_topic(
             default_window_hours=default_window_hours,
             requires_voting=requires_voting,
             status_id=WAITING_STATUS_ID if is_multifamily else None,
+            due_date=due_date,
         )
     except InvalidVoteOptions as error:
         raise HTTPException(
@@ -705,23 +722,79 @@ def update_topic(
     topic_id: str,
     body: UpdateTopicRequest,
     service: TopicService = Depends(get_topic_service),
-    _: Actor = Depends(require_permission("matters", "create")),
-    __: Actor = Depends(require_committee_member),
+    actor: Actor = Depends(require_permission("matters", "create")),
+    _: Actor = Depends(require_committee_member),
     db: Session = Depends(get_db),
 ) -> TopicResponse:
-    """Update the editable fields of one topic. Only committee members may edit."""
+    """Update the editable fields of one topic. Only committee members may edit.
+
+    Multifamily edits return the Tema to Esperando decisión and re-queue Owner approval.
+    """
+    from app.domain.multifamily_topics import (
+        MULTIFAMILY_TOPIC_CATEGORY_IDS,
+        is_multifamily_topic_category,
+    )
+    from app.repositories.client_repository import SqlClientRepository
+    from app.repositories.topic_repository import SqlTopicRepository
+    from app.services.approval_service import InvalidApprovalCategory, get_approval_service
+
+    previous = SqlTopicRepository(db).get_topic(topic_id)
+    building = (
+        SqlClientRepository(db).get_client(actor.client_id)
+        if actor.client_id
+        else None
+    )
+    is_multifamily = bool(
+        (building and (building.client_type or "").casefold() == "multifamily")
+        or (previous is not None and is_multifamily_topic_category(previous.category_key))
+    )
+    if is_multifamily:
+        category_key = (body.category_id or body.category_key or "").strip().casefold()
+        if category_key not in MULTIFAMILY_TOPIC_CATEGORY_IDS:
+            raise HTTPException(
+                status_code=422,
+                detail="Multifamily category_id must be price, expense, collection, or rotation.",
+            )
+        due_date = (body.due_date or "").strip()
+        if not due_date and previous is not None:
+            due_date = previous.due_date or ""
+        if not due_date:
+            raise HTTPException(
+                status_code=422,
+                detail="Multifamily topics require a due_date (YYYY-MM-DD).",
+            )
+        decision = ""
+        requires_voting = False
+        vote_type = "yes_no"
+        vote_options: list = []
+        priority_id = body.priority_id or 2
+    else:
+        category_key = (body.category_key or body.category_id or "").strip()
+        if not category_key:
+            raise HTTPException(status_code=422, detail="Category is required.")
+        decision = (body.decision or "").strip()
+        if not decision:
+            raise HTTPException(status_code=422, detail="Decision question is required.")
+        due_date = (body.due_date or "").strip() or None
+        requires_voting = True
+        vote_type = body.vote_type
+        vote_options = [item.model_dump() for item in body.vote_options]
+        priority_id = body.priority_id
+
     try:
         topic = service.update_topic(
             topic_id,
             body.title,
             body.description,
-            body.category_key,
+            category_key,
             body.attachment_name,
-            body.decision,
-            body.priority_id,
+            decision,
+            priority_id,
             attachments=[item.model_dump() for item in body.attachments],
-            vote_type=body.vote_type,
-            vote_options=[item.model_dump() for item in body.vote_options],
+            vote_type=vote_type,
+            vote_options=vote_options,
+            due_date=due_date,
+            requires_voting=requires_voting,
         )
     except TopicNotFound as error:
         raise HTTPException(status_code=404, detail="Topic not found.") from error
@@ -730,6 +803,23 @@ def update_topic(
             status_code=422,
             detail="Custom polls need at least two answer options.",
         ) from error
+
+    if is_multifamily and actor.client_id:
+        try:
+            get_approval_service(db).requeue_for_topic(
+                client_id=actor.client_id,
+                topic_id=topic.id,
+                category_id=category_key,
+                title=topic.title,
+                description=topic.description,
+            )
+            topic = SqlTopicRepository(db).get_topic(topic.id) or topic
+        except InvalidApprovalCategory as error:
+            raise HTTPException(
+                status_code=422,
+                detail="Multifamily category_id must be price, expense, collection, or rotation.",
+            ) from error
+
     votes = service.list_votes_for_topics([topic.id])
     opinions = service.list_opinions_for_topics([topic.id])
     stored = service.list_attachments_for_topics([topic.id])

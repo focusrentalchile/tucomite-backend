@@ -33,6 +33,8 @@ class ApprovalRepository(Protocol):
 
     def get(self, approval_id: str) -> ApprovalRecord | None: ...
 
+    def get_latest_for_topic(self, topic_id: str) -> ApprovalRecord | None: ...
+
     def add(self, record: ApprovalRecord) -> ApprovalRecord: ...
 
     def save(self, record: ApprovalRecord) -> ApprovalRecord: ...
@@ -54,6 +56,18 @@ class SqlApprovalRepository:
 
     def get(self, approval_id: str) -> ApprovalRecord | None:
         row = self._session.get(ApprovalModel, approval_id)
+        return self._to_record(row) if row is not None else None
+
+    def get_latest_for_topic(self, topic_id: str) -> ApprovalRecord | None:
+        cleaned = topic_id.strip()
+        if not cleaned:
+            return None
+        row = self._session.scalars(
+            select(ApprovalModel)
+            .where(ApprovalModel.topic_id == cleaned)
+            .order_by(ApprovalModel.created_at.desc())
+            .limit(1),
+        ).first()
         return self._to_record(row) if row is not None else None
 
     def add(self, record: ApprovalRecord) -> ApprovalRecord:

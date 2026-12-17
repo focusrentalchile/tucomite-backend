@@ -290,13 +290,14 @@ class TopicService:
         *,
         requires_voting: bool = True,
         status_id: int | None = None,
+        due_date: str | None = None,
     ) -> TopicRecord:
         """Store a topic.
 
         Residential topics open in Abiertos with a poll and voting window.
         Multifamily topics (``requires_voting=False``) land in Esperando decisión
-        until the Owner approves; they only store title, description, category,
-        and attachments.
+        until the Owner approves; they store title, description, category,
+        attachments, and a deadline.
         """
         if priority_id not in PRIORITY_IDS:
             raise InvalidTopicPriority()
@@ -310,12 +311,14 @@ class TopicService:
             )
             decision_text = decision.strip()
             initial_status = status_id if status_id is not None else OPEN_STATUS_ID
+            topic_due = due_date.strip() if due_date else None
         else:
             normalized_type = VOTE_TYPE_YES_NO
             options = ()
             window_starts, window_ends = None, None
             decision_text = ""
             initial_status = status_id if status_id is not None else WAITING_STATUS_ID
+            topic_due = (due_date or "").strip() or None
         if initial_status not in _VALID_STATUS_IDS:
             raise InvalidTopicStatus()
         topic = TopicRecord(
@@ -333,6 +336,7 @@ class TopicService:
             client_id=client_id,
             voting_starts_at=window_starts,
             voting_ends_at=window_ends,
+            due_date=topic_due,
         )
         self._repository.add_topic(topic)
         self._repository.replace_attachments(topic.id, self._normalize_attachments(topic.id, attachments))
@@ -350,6 +354,9 @@ class TopicService:
         attachments: list[dict[str, str]] | None = None,
         vote_type: str = VOTE_TYPE_YES_NO,
         vote_options: list[dict[str, str]] | None = None,
+        *,
+        due_date: str | None = None,
+        requires_voting: bool = True,
     ) -> TopicRecord:
         """Update the editable fields of one topic."""
         if priority_id not in PRIORITY_IDS:
@@ -357,18 +364,27 @@ class TopicService:
         current = self._repository.get_topic(topic_id)
         if current is None:
             raise TopicNotFound()
-        normalized_type = (vote_type or VOTE_TYPE_YES_NO).strip().lower()
-        options = _normalize_vote_options(normalized_type, vote_options)
+        if requires_voting:
+            normalized_type = (vote_type or VOTE_TYPE_YES_NO).strip().lower()
+            options = _normalize_vote_options(normalized_type, vote_options)
+            decision_text = decision.strip()
+            next_due = due_date.strip() if due_date else current.due_date
+        else:
+            normalized_type = VOTE_TYPE_YES_NO
+            options = ()
+            decision_text = ""
+            next_due = (due_date or "").strip() or current.due_date
         topic = _copy_topic(
             current,
             title=title.strip(),
             description=description.strip(),
             category_key=category_key.strip(),
             attachment_name=attachment_name.strip(),
-            decision=decision.strip(),
+            decision=decision_text,
             priority_id=priority_id,
             vote_type=normalized_type,
             vote_options=options,
+            due_date=next_due,
         )
         self._repository.save_topic(topic)
         if attachments is not None:

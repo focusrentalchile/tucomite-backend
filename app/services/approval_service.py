@@ -13,7 +13,7 @@ from app.domain.approvals import (
     ApprovalRecord,
 )
 from app.domain.multifamily_topics import MULTIFAMILY_TOPIC_CATEGORY_IDS
-from app.domain.topics import CLOSED_STATUS_ID, OPEN_STATUS_ID, WAITING_STATUS_ID
+from app.domain.topics import CLOSED_STATUS_ID, DOING_STATUS_ID, WAITING_STATUS_ID
 from app.repositories.approval_repository import ApprovalRepository, SqlApprovalRepository
 from app.repositories.topic_repository import TopicRepository
 from app.services.topic_service import TopicService
@@ -79,6 +79,49 @@ class ApprovalService:
             ),
         )
 
+    def requeue_for_topic(
+        self,
+        *,
+        client_id: str,
+        topic_id: str,
+        category_id: str,
+        title: str,
+        description: str,
+    ) -> ApprovalRecord:
+        """After a Tema edit: keep or create a pending owner approval and move to Esperando decisión."""
+        cleaned_category = category_id.strip().casefold()
+        if cleaned_category not in MULTIFAMILY_TOPIC_CATEGORY_IDS:
+            raise InvalidApprovalCategory()
+        cleaned_topic = topic_id.strip()
+        cleaned_client = client_id.strip()
+        latest = self._repository.get_latest_for_topic(cleaned_topic)
+        if latest is not None and latest.client_id == cleaned_client and latest.status == APPROVAL_STATUS_PENDING:
+            updated = ApprovalRecord(
+                approval_id=latest.approval_id,
+                client_id=cleaned_client,
+                category_id=cleaned_category,
+                title=title.strip()[:200],
+                description=(description or "").strip(),
+                created_at=latest.created_at,
+                updated_at=latest.updated_at,
+                status=APPROVAL_STATUS_PENDING,
+                topic_id=cleaned_topic,
+            )
+            saved = self._repository.save(updated)
+        else:
+            saved = self.create_for_topic(
+                client_id=cleaned_client,
+                topic_id=cleaned_topic,
+                category_id=cleaned_category,
+                title=title,
+                description=description,
+            )
+        if self._topic_repository is not None:
+            topic = self._topic_repository.get_topic(cleaned_topic)
+            if topic is not None and topic.status_id != WAITING_STATUS_ID:
+                self._topic_repository.save_topic_status(cleaned_topic, WAITING_STATUS_ID)
+        return saved
+
     def approve(self, approval_id: str, *, client_id: str) -> ApprovalRecord:
         """Owner accepts: approval approved and linked topic returns to Abiertos."""
         return self._decide(approval_id, client_id=client_id, status=APPROVAL_STATUS_APPROVED)
@@ -108,9 +151,9 @@ class ApprovalService:
         if current.topic_id and self._topic_repository is not None:
             topic = self._topic_repository.get_topic(current.topic_id)
             if topic is not None and topic.status_id == WAITING_STATUS_ID:
-                # Approve → Abiertos (ready to assign). Reject → Cerrados (no vote/completion).
+                # Multifamily has no Abiertos column: approve → En ejecución, reject → Cerrados.
                 next_status = (
-                    OPEN_STATUS_ID if status == APPROVAL_STATUS_APPROVED else CLOSED_STATUS_ID
+                    DOING_STATUS_ID if status == APPROVAL_STATUS_APPROVED else CLOSED_STATUS_ID
                 )
                 self._topic_repository.save_topic_status(current.topic_id, next_status)
         return saved

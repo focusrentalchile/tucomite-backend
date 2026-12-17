@@ -10,7 +10,7 @@ from app.domain.approvals import (
     APPROVAL_STATUS_REJECTED,
     ApprovalRecord,
 )
-from app.domain.topics import OPEN_STATUS_ID, WAITING_STATUS_ID, TopicRecord
+from app.domain.topics import DOING_STATUS_ID, WAITING_STATUS_ID, TopicRecord
 from app.services.approval_service import ApprovalService
 
 
@@ -23,6 +23,10 @@ class MemoryApprovals:
 
     def get(self, approval_id: str) -> ApprovalRecord | None:
         return self.rows.get(approval_id)
+
+    def get_latest_for_topic(self, topic_id: str) -> ApprovalRecord | None:
+        matches = [row for row in self.rows.values() if row.topic_id == topic_id]
+        return matches[-1] if matches else None
 
     def add(self, record: ApprovalRecord) -> ApprovalRecord:
         self.rows[record.approval_id] = record
@@ -79,7 +83,7 @@ def test_create_for_topic_queues_pending_owner_approval() -> None:
     assert created.category_id == "expense"
 
 
-def test_owner_approve_moves_topic_to_open() -> None:
+def test_owner_approve_moves_topic_to_doing() -> None:
     approvals = MemoryApprovals()
     topics = MemoryTopics()
     topics.add_topic(_waiting_topic())
@@ -93,7 +97,7 @@ def test_owner_approve_moves_topic_to_open() -> None:
     )
     decided = service.approve(pending.approval_id, client_id="client-1")
     assert decided.status == APPROVAL_STATUS_APPROVED
-    assert topics.get_topic("topic-1").status_id == OPEN_STATUS_ID
+    assert topics.get_topic("topic-1").status_id == DOING_STATUS_ID
 
 
 def test_owner_reject_closes_topic() -> None:
@@ -111,3 +115,32 @@ def test_owner_reject_closes_topic() -> None:
     decided = service.reject(pending.approval_id, client_id="client-1")
     assert decided.status == APPROVAL_STATUS_REJECTED
     assert topics.get_topic("topic-2").status_id == 4
+
+
+def test_requeue_after_edit_moves_approved_topic_back_to_waiting() -> None:
+    approvals = MemoryApprovals()
+    topics = MemoryTopics()
+    topics.add_topic(
+        replace(_waiting_topic("topic-3"), status_id=DOING_STATUS_ID),
+    )
+    service = ApprovalService(approvals, topic_repository=topics)  # type: ignore[arg-type]
+    first = service.create_for_topic(
+        client_id="client-1",
+        topic_id="topic-3",
+        category_id="expense",
+        title="Bomba",
+        description="Cotización A",
+    )
+    service.approve(first.approval_id, client_id="client-1")
+    assert topics.get_topic("topic-3").status_id == DOING_STATUS_ID
+
+    requeued = service.requeue_for_topic(
+        client_id="client-1",
+        topic_id="topic-3",
+        category_id="expense",
+        title="Bomba editada",
+        description="Cotización B",
+    )
+    assert requeued.status == APPROVAL_STATUS_PENDING
+    assert requeued.title == "Bomba editada"
+    assert topics.get_topic("topic-3").status_id == WAITING_STATUS_ID

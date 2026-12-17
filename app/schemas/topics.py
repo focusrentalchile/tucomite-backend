@@ -42,6 +42,8 @@ class CreateTopicRequest(BaseModel):
     attachments: list[TopicAttachmentPayload] = []
     voting_starts_at: str | None = Field(default=None, max_length=40)
     voting_ends_at: str | None = Field(default=None, max_length=40)
+    # Multifamily Temas require a deadline (YYYY-MM-DD) when creating.
+    due_date: str | None = Field(default=None, max_length=10)
 
 
 class UpdateTopicRequest(BaseModel):
@@ -49,13 +51,17 @@ class UpdateTopicRequest(BaseModel):
 
     title: str = Field(min_length=1, max_length=160)
     description: str = Field(min_length=1, max_length=500)
-    category_key: str = Field(min_length=1, max_length=64)
+    category_key: str = Field(default="", max_length=64)
+    # Multifamily catalog id when category_key is empty.
+    category_id: str = Field(default="", max_length=64)
     attachment_name: str = Field(default="", max_length=255)
-    decision: str = Field(min_length=1, max_length=500)
-    priority_id: int = Field(ge=1, le=3)
+    # Required for residential; empty for multifamily (no voting question).
+    decision: str = Field(default="", max_length=500)
+    priority_id: int = Field(default=2, ge=1, le=3)
     vote_type: Literal["yes_no", "custom"] = "yes_no"
     vote_options: list[TopicVoteOptionPayload] = []
     attachments: list[TopicAttachmentPayload] = []
+    due_date: str | None = Field(default=None, max_length=10)
 
 
 class MoveTopicRequest(BaseModel):

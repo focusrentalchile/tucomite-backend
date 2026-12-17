@@ -11,6 +11,10 @@ OWNER_FALLBACK_PERMISSIONS: frozenset[str] = frozenset(
     {
         "notifications.receive",
         "approvals.view",
+        "matters.create",
+        "matters.comment",
+        "agreements.view",
+        "progress.view",
         "users.view",
         "users.create",
         "users.delete",

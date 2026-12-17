@@ -118,11 +118,15 @@ STARTER_ROLES: dict[str, frozenset[str]] = {
     ),
     # Building owner. Full building tools except Gestión (administrators only).
     "client": CLIENT_PERMISSIONS,
-    # Multifamily owner (invited by super admin). Inicio, Aprobaciones, Usuarios e Invitaciones.
+    # Multifamily owner: Inicio, Aprobaciones, Temas, Informes, Actas, Usuarios e Invitaciones.
     "owner": frozenset(
         {
             "notifications.receive",
             "approvals.view",
+            "matters.create",
+            "matters.comment",
+            "agreements.view",
+            "progress.view",
             "users.view",
             "users.create",
             "users.delete",
