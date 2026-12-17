@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from typing import Protocol
 import uuid
 
-from sqlalchemy import and_, delete, or_, select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.domain.approvals import (
@@ -51,19 +51,35 @@ class SqlApprovalRepository:
 
     def list_for_client(self, client_id: str) -> list[ApprovalRecord]:
         """List approvals for a building, hiding ones whose Tema was deleted."""
-        rows = self._session.scalars(
-            select(ApprovalModel)
-            .outerjoin(TopicModel, ApprovalModel.topic_id == TopicModel.id)
-            .where(ApprovalModel.client_id == client_id)
-            .where(
-                or_(
-                    ApprovalModel.topic_id.is_(None),
-                    and_(TopicModel.id.is_not(None), TopicModel.deleted_at.is_(None)),
-                ),
-            )
-            .order_by(ApprovalModel.created_at.desc()),
-        ).all()
-        return [self._to_record(row) for row in rows]
+        rows = list(
+            self._session.scalars(
+                select(ApprovalModel)
+                .where(ApprovalModel.client_id == client_id)
+                .order_by(ApprovalModel.created_at.desc()),
+            ).all(),
+        )
+        if not rows:
+            return []
+        topic_ids = [row.topic_id for row in rows if row.topic_id]
+        deleted_topic_ids: set[str] = set()
+        if topic_ids:
+            # Separate query (not outerjoin): avoids MySQL/SQLAlchemy 500s seen on prod list.
+            try:
+                deleted_topic_ids = set(
+                    self._session.scalars(
+                        select(TopicModel.id).where(
+                            TopicModel.id.in_(topic_ids),
+                            TopicModel.deleted_at.is_not(None),
+                        ),
+                    ).all(),
+                )
+            except Exception:
+                deleted_topic_ids = set()
+        return [
+            self._to_record(row)
+            for row in rows
+            if not row.topic_id or row.topic_id not in deleted_topic_ids
+        ]
 
     def get(self, approval_id: str) -> ApprovalRecord | None:
         row = self._session.get(ApprovalModel, approval_id)

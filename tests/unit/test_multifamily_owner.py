@@ -70,7 +70,29 @@ def test_resolve_session_role_maps_legacy_client_to_owner() -> None:
     )
     role_key, permissions = resolve_session_role(access, client_role, client=multifamily)
     assert role_key == "owner"
-    assert permissions == owner_role.permissions
+    assert "approvals.view" in permissions
+    assert permissions >= owner_role.permissions
+
+
+def test_resolve_session_role_owner_keeps_fallback_permissions() -> None:
+    owner_role = RoleRecord(
+        id="r-owner",
+        name="owner",
+        system=False,
+        permissions=frozenset({"notifications.receive"}),
+    )
+    access = _FakeAccess([owner_role])
+    multifamily = ClientRecord(
+        id="c2",
+        name="B",
+        admin_user_id="u2",
+        client_type_id="multifamily",
+        client_type="multifamily",
+    )
+    role_key, permissions = resolve_session_role(access, owner_role, client=multifamily)
+    assert role_key == "owner"
+    assert "approvals.view" in permissions
+    assert "users.view" in permissions
 
 
 def test_resolve_session_role_keeps_residential_client() -> None:

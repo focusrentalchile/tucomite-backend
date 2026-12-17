@@ -44,14 +44,16 @@ def resolve_session_role(
     """
     if role.system:
         return "super_admin", role.permissions
-    if role.name.casefold() == "client" and is_multifamily_client(client):
+    if role.name.casefold() == "owner" or (
+        role.name.casefold() == "client" and is_multifamily_client(client)
+    ):
         owner_role = next(
             (item for item in access.list_roles() if item.name.casefold() == "owner"),
             None,
         )
-        if owner_role is not None:
-            return "owner", owner_role.permissions
-        return "owner", OWNER_FALLBACK_PERMISSIONS
+        base = owner_role.permissions if owner_role is not None else frozenset()
+        # Keep product permissions even when the DB owner role is stale.
+        return "owner", frozenset(base | OWNER_FALLBACK_PERMISSIONS)
     return role.name, role.permissions
 
 
