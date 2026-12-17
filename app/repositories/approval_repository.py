@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from typing import Protocol
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.domain.approvals import (
@@ -12,6 +12,7 @@ from app.domain.approvals import (
     ApprovalRecord,
 )
 from app.models.approvals import ApprovalModel
+from app.models.topics import TopicModel
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -39,6 +40,8 @@ class ApprovalRepository(Protocol):
 
     def save(self, record: ApprovalRecord) -> ApprovalRecord: ...
 
+    def delete_for_topic(self, topic_id: str) -> int: ...
+
 
 class SqlApprovalRepository:
     """SQLAlchemy adapter for approvals."""
@@ -47,9 +50,17 @@ class SqlApprovalRepository:
         self._session = session
 
     def list_for_client(self, client_id: str) -> list[ApprovalRecord]:
+        """List approvals for a building, hiding ones whose Tema was deleted."""
         rows = self._session.scalars(
             select(ApprovalModel)
+            .outerjoin(TopicModel, ApprovalModel.topic_id == TopicModel.id)
             .where(ApprovalModel.client_id == client_id)
+            .where(
+                or_(
+                    ApprovalModel.topic_id.is_(None),
+                    and_(TopicModel.id.is_not(None), TopicModel.deleted_at.is_(None)),
+                ),
+            )
             .order_by(ApprovalModel.created_at.desc()),
         ).all()
         return [self._to_record(row) for row in rows]
@@ -101,6 +112,17 @@ class SqlApprovalRepository:
         row.updated_at = _now()
         self._session.flush()
         return self._to_record(row)
+
+    def delete_for_topic(self, topic_id: str) -> int:
+        """Remove every approval linked to a deleted Tema."""
+        cleaned = (topic_id or "").strip()
+        if not cleaned:
+            return 0
+        result = self._session.execute(
+            delete(ApprovalModel).where(ApprovalModel.topic_id == cleaned),
+        )
+        self._session.flush()
+        return int(result.rowcount or 0)
 
     def _to_record(self, row: ApprovalModel) -> ApprovalRecord:
         return ApprovalRecord(

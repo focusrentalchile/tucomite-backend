@@ -1090,6 +1090,10 @@ def delete_topic(
         service.delete_topic(topic_id)
     except TopicNotFound as error:
         raise HTTPException(status_code=404, detail="Topic not found.") from error
+    # Multifamily Owner home / Aprobaciones must not keep a ghost for a deleted Tema.
+    from app.repositories.approval_repository import SqlApprovalRepository
+
+    SqlApprovalRepository(db).delete_for_topic(topic_id)
     notify_topic_deleted(
         db,
         topic=topic,

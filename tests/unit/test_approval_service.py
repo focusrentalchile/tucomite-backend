@@ -36,6 +36,13 @@ class MemoryApprovals:
         self.rows[record.approval_id] = record
         return record
 
+    def delete_for_topic(self, topic_id: str) -> int:
+        before = len(self.rows)
+        self.rows = {
+            key: row for key, row in self.rows.items() if row.topic_id != topic_id
+        }
+        return before - len(self.rows)
+
 
 class MemoryTopics:
     def __init__(self) -> None:
@@ -115,6 +122,30 @@ def test_owner_reject_closes_topic() -> None:
     decided = service.reject(pending.approval_id, client_id="client-1")
     assert decided.status == APPROVAL_STATUS_REJECTED
     assert topics.get_topic("topic-2").status_id == 4
+
+
+def test_delete_for_topic_removes_linked_approvals() -> None:
+    approvals = MemoryApprovals()
+    service = ApprovalService(approvals)
+    service.create_for_topic(
+        client_id="client-1",
+        topic_id="topic-gone",
+        category_id="expense",
+        title="Borrar",
+        description="Debe desaparecer.",
+    )
+    service.create_for_topic(
+        client_id="client-1",
+        topic_id="topic-keep",
+        category_id="price",
+        title="Queda",
+        description="Sigue pendiente.",
+    )
+    removed = approvals.delete_for_topic("topic-gone")
+    assert removed == 1
+    remaining = approvals.list_for_client("client-1")
+    assert len(remaining) == 1
+    assert remaining[0].topic_id == "topic-keep"
 
 
 def test_requeue_after_edit_moves_approved_topic_back_to_waiting() -> None:
