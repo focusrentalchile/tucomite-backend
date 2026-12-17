@@ -1,37 +1,113 @@
-"""Unit tests for multifamily approval listing."""
+"""Owner approval for multifamily Temas (no voting)."""
 
-from app.domain.approvals import ApprovalRecord
+from __future__ import annotations
+
+from dataclasses import replace
+
+from app.domain.approvals import (
+    APPROVAL_STATUS_APPROVED,
+    APPROVAL_STATUS_PENDING,
+    APPROVAL_STATUS_REJECTED,
+    ApprovalRecord,
+)
+from app.domain.topics import OPEN_STATUS_ID, WAITING_STATUS_ID, TopicRecord
 from app.services.approval_service import ApprovalService
 
 
-class _FakeRepo:
-    def __init__(self, items: list[ApprovalRecord]) -> None:
-        self._items = items
+class MemoryApprovals:
+    def __init__(self) -> None:
+        self.rows: dict[str, ApprovalRecord] = {}
 
     def list_for_client(self, client_id: str) -> list[ApprovalRecord]:
-        return [item for item in self._items if item.client_id == client_id]
+        return [row for row in self.rows.values() if row.client_id == client_id]
+
+    def get(self, approval_id: str) -> ApprovalRecord | None:
+        return self.rows.get(approval_id)
+
+    def add(self, record: ApprovalRecord) -> ApprovalRecord:
+        self.rows[record.approval_id] = record
+        return record
+
+    def save(self, record: ApprovalRecord) -> ApprovalRecord:
+        self.rows[record.approval_id] = record
+        return record
 
 
-def test_list_for_client_filters_by_building() -> None:
-    row = ApprovalRecord(
-        approval_id="a1",
-        client_id="c1",
-        category_id="price",
-        title="Renovación",
-        description="Oferta",
-        created_at="2026-12-16T12:00:00",
-        updated_at="2026-12-16T12:00:00",
+class MemoryTopics:
+    def __init__(self) -> None:
+        self.topics: dict[str, TopicRecord] = {}
+
+    def get_topic(self, topic_id: str) -> TopicRecord | None:
+        return self.topics.get(topic_id)
+
+    def save_topic_status(self, topic_id: str, status_id: int) -> None:
+        current = self.topics[topic_id]
+        self.topics[topic_id] = replace(current, status_id=status_id)
+
+    def add_topic(self, topic: TopicRecord) -> None:
+        self.topics[topic.id] = topic
+
+    def replace_attachments(self, *_args, **_kwargs) -> None:
+        return None
+
+
+def _waiting_topic(topic_id: str = "topic-1") -> TopicRecord:
+    return TopicRecord(
+        id=topic_id,
+        title="Gasto aseo",
+        description="Sube el ítem.",
+        category_key="expense",
+        attachment_name="",
+        decision="",
+        status_id=WAITING_STATUS_ID,
+        priority_id=2,
     )
-    other = ApprovalRecord(
-        approval_id="a2",
-        client_id="c2",
+
+
+def test_create_for_topic_queues_pending_owner_approval() -> None:
+    approvals = MemoryApprovals()
+    service = ApprovalService(approvals)
+    created = service.create_for_topic(
+        client_id="client-1",
+        topic_id="topic-1",
         category_id="expense",
-        title="Gasto",
-        description="",
-        created_at="2026-12-16T12:00:00",
-        updated_at="2026-12-16T12:00:00",
+        title="Gasto aseo",
+        description="Sube el ítem.",
     )
-    service = ApprovalService(_FakeRepo([row, other]))
-    items = service.list_for_client("c1")
-    assert [item.approval_id for item in items] == ["a1"]
-    assert items[0].category_id == "price"
+    assert created.status == APPROVAL_STATUS_PENDING
+    assert created.topic_id == "topic-1"
+    assert created.category_id == "expense"
+
+
+def test_owner_approve_moves_topic_to_open() -> None:
+    approvals = MemoryApprovals()
+    topics = MemoryTopics()
+    topics.add_topic(_waiting_topic())
+    service = ApprovalService(approvals, topic_repository=topics)  # type: ignore[arg-type]
+    pending = service.create_for_topic(
+        client_id="client-1",
+        topic_id="topic-1",
+        category_id="price",
+        title="Precio parking",
+        description="Nuevo valor.",
+    )
+    decided = service.approve(pending.approval_id, client_id="client-1")
+    assert decided.status == APPROVAL_STATUS_APPROVED
+    assert topics.get_topic("topic-1").status_id == OPEN_STATUS_ID
+
+
+def test_owner_reject_closes_topic() -> None:
+    approvals = MemoryApprovals()
+    topics = MemoryTopics()
+    topics.add_topic(_waiting_topic("topic-2"))
+    service = ApprovalService(approvals, topic_repository=topics)  # type: ignore[arg-type]
+    pending = service.create_for_topic(
+        client_id="client-1",
+        topic_id="topic-2",
+        category_id="collection",
+        title="Cobranza",
+        description="Morosos.",
+    )
+    decided = service.reject(pending.approval_id, client_id="client-1")
+    assert decided.status == APPROVAL_STATUS_REJECTED
+    assert topics.get_topic("topic-2").status_id == 4

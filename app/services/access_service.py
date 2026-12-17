@@ -123,10 +123,12 @@ class UserService:
     ) -> UserRecord:
         """Create a user when the email is free in the building (or platform-wide)."""
         normalized = email.strip().lower()
-        try:
-            cleaned_rut = normalize_rut(rut)
-        except InvalidRut as error:
-            raise ValueError(str(error)) from error
+        cleaned_rut = ""
+        if (rut or "").strip():
+            try:
+                cleaned_rut = normalize_rut(rut)
+            except InvalidRut as error:
+                raise ValueError(str(error)) from error
         if client_id:
             if self._repository.get_user_by_email_in_client(normalized, client_id) is not None:
                 raise DuplicateEmail(normalized)
@@ -149,8 +151,7 @@ class UserService:
                     raise BuildingRoleOccupied(role_name)
         cleaned_floor = (floor_number or "").strip() or None
         cleaned_apartment = (apartment_number or "").strip() or None
-        if role.name.casefold() == "resident" and (not cleaned_floor or not cleaned_apartment):
-            raise ValueError("Resident floor and apartment are required.")
+        # Floor/apartment stay optional on direct create; public register still asks residents.
         user = UserRecord(
             id=str(uuid.uuid4()),
             full_name=full_name.strip(),
@@ -218,16 +219,10 @@ class UserService:
         )
         cleaned_floor = cleaned_floor or None
         cleaned_apartment = cleaned_apartment or None
-        if role is not None and role.name.casefold() == "resident" and (
-            not cleaned_floor or not cleaned_apartment
-        ):
-            raise ValueError("Resident floor and apartment are required.")
         try:
-            cleaned_rut = normalize_rut(rut) if rut.strip() else current.rut
+            cleaned_rut = normalize_rut(rut) if rut.strip() else (current.rut or "")
         except InvalidRut as error:
             raise ValueError(str(error)) from error
-        if not cleaned_rut:
-            raise ValueError("RUT is required.")
         updated = UserRecord(
             id=current.id,
             full_name=full_name.strip(),

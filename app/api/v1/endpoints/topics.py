@@ -198,15 +198,21 @@ def _topic_response(
     stays light; the full payload is loaded when opening one topic.
     """
     vote_avatars = None if board_only else avatar_by_user
+    from app.domain.multifamily_topics import is_multifamily_topic_category
+
+    category_id = topic.category_key
+    requires_voting = not is_multifamily_topic_category(category_id)
     return TopicResponse(
         id=topic.id,
         title=topic.title,
         description=topic.description,
         category_key=topic.category_key,
+        category_id=category_id,
         attachment_name=topic.attachment_name,
         decision=topic.decision,
         status_id=topic.status_id,
         priority_id=topic.priority_id,
+        requires_voting=requires_voting,
         assignee_user_id=topic.assignee_user_id,
         assignee_role_key=assignee_role_key,
         start_date=topic.start_date,
@@ -583,9 +589,61 @@ def create_topic(
     _: Actor = Depends(require_committee_member),
     db: Session = Depends(get_db),
 ) -> TopicResponse:
-    """Create a topic in status 1 (open). Only committee members may create."""
+    """Create a topic. Committee / Property Manager may create.
+
+    Multifamily: no voting — title, description, attachments, category_id
+    (price | expense | collection | rotation). Lands in Esperando decisión and
+    queues an Owner approval row.
+    """
     if not actor.client_id:
         raise HTTPException(status_code=422, detail="Building context is required.")
+    from app.domain.multifamily_topics import (
+        MULTIFAMILY_TOPIC_CATEGORY_IDS,
+        is_multifamily_topic_category,
+    )
+    from app.domain.topics import WAITING_STATUS_ID
+    from app.repositories.client_repository import SqlClientRepository
+    from app.services.approval_service import ApprovalService, get_approval_service
+
+    client = SqlClientRepository(db).get_client(actor.client_id)
+    is_multifamily = bool(client and (client.client_type or "").casefold() == "multifamily")
+    multifamily_category_id = ""
+    if is_multifamily:
+        category_id = (body.category_id or body.category_key or "").strip().casefold()
+        if category_id not in MULTIFAMILY_TOPIC_CATEGORY_IDS:
+            raise HTTPException(
+                status_code=422,
+                detail="Multifamily category_id must be price, expense, collection, or rotation.",
+            )
+        category_key = category_id
+        multifamily_category_id = category_id
+        decision = ""
+        requires_voting = False
+        default_window_hours = None
+        voting_starts_at = None
+        voting_ends_at = None
+        vote_type = "yes_no"
+        vote_options: list = []
+        priority_id = body.priority_id or 2
+    else:
+        category_key = (body.category_key or body.category_id or "").strip()
+        if not category_key:
+            raise HTTPException(status_code=422, detail="Category is required.")
+        if is_multifamily_topic_category(category_key):
+            raise HTTPException(status_code=422, detail="Unknown residential category.")
+        decision = (body.decision or "").strip()
+        if not decision:
+            raise HTTPException(status_code=422, detail="Decision question is required.")
+        requires_voting = True
+        priority_id = body.priority_id
+        voting_starts_at = body.voting_starts_at
+        voting_ends_at = body.voting_ends_at
+        vote_type = body.vote_type
+        vote_options = [item.model_dump() for item in body.vote_options]
+        default_window_hours = ClientSettingsService(
+            SqlClientSettingsRepository(db),
+        ).hours_for_priority(actor.client_id, priority_id)
+
     open_period = PeriodService(SqlPeriodRepository(db)).ensure_current_month_open(actor.client_id)
     if open_period is None:
         raise HTTPException(status_code=409, detail="Period is not open.")
@@ -593,20 +651,20 @@ def create_topic(
         topic = service.create_topic(
             body.title,
             body.description,
-            body.category_key,
+            category_key,
             body.attachment_name,
-            body.decision,
-            body.priority_id,
+            decision,
+            priority_id,
             period_id=open_period.id,
             attachments=[item.model_dump() for item in body.attachments],
-            vote_type=body.vote_type,
-            vote_options=[item.model_dump() for item in body.vote_options],
+            vote_type=vote_type,
+            vote_options=vote_options,
             client_id=actor.client_id,
-            voting_starts_at=body.voting_starts_at,
-            voting_ends_at=body.voting_ends_at,
-            default_window_hours=ClientSettingsService(
-                SqlClientSettingsRepository(db),
-            ).hours_for_priority(actor.client_id, body.priority_id),
+            voting_starts_at=voting_starts_at,
+            voting_ends_at=voting_ends_at,
+            default_window_hours=default_window_hours,
+            requires_voting=requires_voting,
+            status_id=WAITING_STATUS_ID if is_multifamily else None,
         )
     except InvalidVoteOptions as error:
         raise HTTPException(
@@ -618,6 +676,15 @@ def create_topic(
             status_code=422,
             detail="Voting window must have valid dates and end after it starts.",
         ) from error
+    if is_multifamily and multifamily_category_id:
+        approvals: ApprovalService = get_approval_service(db)
+        approvals.create_for_topic(
+            client_id=actor.client_id,
+            topic_id=topic.id,
+            category_id=multifamily_category_id,
+            title=topic.title,
+            description=topic.description,
+        )
     stored = service.list_attachments_for_topics([topic.id])
     actor_user = SqlAccessRepository(db).get_user(actor.user_id)
     try:
@@ -948,6 +1015,23 @@ def cast_vote(
     user = next((item for item in access.list_users() if item.id == actor.user_id), None)
     if user is None:
         raise HTTPException(status_code=503, detail="Current user is not available.")
+    previous = SqlTopicRepository(db).get_topic(topic_id)
+    if previous is not None:
+        from app.domain.multifamily_topics import is_multifamily_topic_category
+        from app.repositories.client_repository import SqlClientRepository
+
+        building = (
+            SqlClientRepository(db).get_client(previous.client_id)
+            if previous.client_id
+            else None
+        )
+        if (building and (building.client_type or "").casefold() == "multifamily") or (
+            is_multifamily_topic_category(previous.category_key)
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="Multifamily topics do not use voting.",
+            )
     member_count = SqlCommitteeRepository(db).count_voter_seats(actor.client_id)
     if member_count < MIN_COMMITTEE_FOR_VOTE:
         raise HTTPException(
@@ -955,7 +1039,6 @@ def cast_vote(
             detail="At least three committee members are required to vote.",
         )
     settings_service = ClientSettingsService(SqlClientSettingsRepository(db))
-    previous = SqlTopicRepository(db).get_topic(topic_id)
     previous_status_id = previous.status_id if previous is not None else None
     reopen_hours = None
     if previous is not None and actor.client_id:

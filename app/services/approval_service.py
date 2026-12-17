@@ -1,16 +1,49 @@
-"""List multifamily approvals for the signed-in building."""
+"""Multifamily approvals: list, create from Temas, owner decide."""
+
+from __future__ import annotations
+
+import uuid
 
 from sqlalchemy.orm import Session
 
-from app.domain.approvals import ApprovalRecord
+from app.domain.approvals import (
+    APPROVAL_STATUS_APPROVED,
+    APPROVAL_STATUS_PENDING,
+    APPROVAL_STATUS_REJECTED,
+    ApprovalRecord,
+)
+from app.domain.multifamily_topics import MULTIFAMILY_TOPIC_CATEGORY_IDS
+from app.domain.topics import CLOSED_STATUS_ID, OPEN_STATUS_ID, WAITING_STATUS_ID
 from app.repositories.approval_repository import ApprovalRepository, SqlApprovalRepository
+from app.repositories.topic_repository import TopicRepository
+from app.services.topic_service import TopicService
+
+
+class ApprovalNotFound(Exception):
+    """Raised when an approval id is unknown."""
+
+
+class ApprovalAlreadyDecided(Exception):
+    """Raised when approve/reject runs on a non-pending row."""
+
+
+class InvalidApprovalCategory(Exception):
+    """Raised when category_id is not in the multifamily catalog."""
 
 
 class ApprovalService:
-    """Approval list use cases for the multifamily owner."""
+    """Approval use cases for the multifamily owner and Property Manager Temas."""
 
-    def __init__(self, repository: ApprovalRepository) -> None:
+    def __init__(
+        self,
+        repository: ApprovalRepository,
+        *,
+        topics: TopicService | None = None,
+        topic_repository: TopicRepository | None = None,
+    ) -> None:
         self._repository = repository
+        self._topics = topics
+        self._topic_repository = topic_repository
 
     def list_for_client(self, client_id: str) -> list[ApprovalRecord]:
         """Return approvals for one building, newest first."""
@@ -19,7 +52,78 @@ class ApprovalService:
             return []
         return self._repository.list_for_client(cleaned)
 
+    def create_for_topic(
+        self,
+        *,
+        client_id: str,
+        topic_id: str,
+        category_id: str,
+        title: str,
+        description: str,
+    ) -> ApprovalRecord:
+        """Queue owner approval for a multifamily Tema (no voting)."""
+        cleaned_category = category_id.strip().casefold()
+        if cleaned_category not in MULTIFAMILY_TOPIC_CATEGORY_IDS:
+            raise InvalidApprovalCategory()
+        return self._repository.add(
+            ApprovalRecord(
+                approval_id=str(uuid.uuid4()),
+                client_id=client_id.strip(),
+                category_id=cleaned_category,
+                title=title.strip()[:200],
+                description=(description or "").strip(),
+                created_at="",
+                updated_at="",
+                status=APPROVAL_STATUS_PENDING,
+                topic_id=topic_id.strip(),
+            ),
+        )
+
+    def approve(self, approval_id: str, *, client_id: str) -> ApprovalRecord:
+        """Owner accepts: approval approved and linked topic returns to Abiertos."""
+        return self._decide(approval_id, client_id=client_id, status=APPROVAL_STATUS_APPROVED)
+
+    def reject(self, approval_id: str, *, client_id: str) -> ApprovalRecord:
+        """Owner rejects: approval rejected and linked topic closes."""
+        return self._decide(approval_id, client_id=client_id, status=APPROVAL_STATUS_REJECTED)
+
+    def _decide(self, approval_id: str, *, client_id: str, status: str) -> ApprovalRecord:
+        current = self._repository.get(approval_id)
+        if current is None or current.client_id != client_id:
+            raise ApprovalNotFound()
+        if current.status != APPROVAL_STATUS_PENDING:
+            raise ApprovalAlreadyDecided()
+        updated = ApprovalRecord(
+            approval_id=current.approval_id,
+            client_id=current.client_id,
+            category_id=current.category_id,
+            title=current.title,
+            description=current.description,
+            created_at=current.created_at,
+            updated_at=current.updated_at,
+            status=status,
+            topic_id=current.topic_id,
+        )
+        saved = self._repository.save(updated)
+        if current.topic_id and self._topic_repository is not None:
+            topic = self._topic_repository.get_topic(current.topic_id)
+            if topic is not None and topic.status_id == WAITING_STATUS_ID:
+                # Approve → Abiertos (ready to assign). Reject → Cerrados (no vote/completion).
+                next_status = (
+                    OPEN_STATUS_ID if status == APPROVAL_STATUS_APPROVED else CLOSED_STATUS_ID
+                )
+                self._topic_repository.save_topic_status(current.topic_id, next_status)
+        return saved
+
 
 def get_approval_service(db: Session) -> ApprovalService:
     """Factory used by FastAPI dependencies."""
-    return ApprovalService(SqlApprovalRepository(db))
+    from app.repositories.topic_repository import SqlTopicRepository
+    from app.services.topic_service import TopicService
+
+    topics_repo = SqlTopicRepository(db)
+    return ApprovalService(
+        SqlApprovalRepository(db),
+        topics=TopicService(topics_repo),
+        topic_repository=topics_repo,
+    )

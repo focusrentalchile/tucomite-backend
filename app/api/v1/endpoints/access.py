@@ -271,6 +271,7 @@ def create_user(
             floor_number=body.floor_number,
             apartment_number=body.apartment_number,
             rut=body.rut,
+            must_change_password=body.must_change_password,
         )
     except DuplicateEmail:
         raise HTTPException(status_code=409, detail="Email already exists.") from None

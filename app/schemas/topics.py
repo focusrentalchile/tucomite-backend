@@ -21,14 +21,22 @@ class TopicVoteOptionPayload(BaseModel):
 
 
 class CreateTopicRequest(BaseModel):
-    """Fields collected by the new-topic form. Status is not accepted from the client."""
+    """Fields collected by the new-topic form. Status is not accepted from the client.
+
+    Residential Temas send ``category_key``, ``decision``, priority, and a voting window.
+    Multifamily Temas send ``category_id`` (Precio/Gasto/Cobranza/Rotación) only — no voting.
+    """
 
     title: str = Field(min_length=1, max_length=160)
     description: str = Field(min_length=1, max_length=500)
-    category_key: str = Field(min_length=1, max_length=64)
+    # Residential category key; multifamily may leave empty and use category_id.
+    category_key: str = Field(default="", max_length=64)
+    # Multifamily catalog id: price | expense | collection | rotation.
+    category_id: str = Field(default="", max_length=64)
     attachment_name: str = Field(default="", max_length=255)
-    decision: str = Field(min_length=1, max_length=500)
-    priority_id: int = Field(ge=1, le=3)
+    # Required for residential voting topics; ignored for multifamily.
+    decision: str = Field(default="", max_length=500)
+    priority_id: int = Field(default=2, ge=1, le=3)
     vote_type: Literal["yes_no", "custom"] = "yes_no"
     vote_options: list[TopicVoteOptionPayload] = []
     attachments: list[TopicAttachmentPayload] = []
@@ -160,10 +168,14 @@ class TopicResponse(BaseModel):
     title: str
     description: str
     category_key: str
+    # Same value as category_key; preferred name for multifamily clients.
+    category_id: str = ""
     attachment_name: str
     decision: str
     status_id: int
     priority_id: int
+    # False for multifamily Temas (create without voting).
+    requires_voting: bool = True
     assignee_user_id: str | None = None
     assignee_role_key: str | None = None
     start_date: str | None = None

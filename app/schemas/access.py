@@ -86,7 +86,10 @@ class CreateUserRequest(BaseModel):
     role_id: str | None = Field(default=None, max_length=36)
     floor_number: str | None = Field(default=None, max_length=40)
     apartment_number: str | None = Field(default=None, max_length=40)
-    rut: str = Field(min_length=3, max_length=20)
+    # Optional — building owners may create people without a RUT yet.
+    rut: str = Field(default="", max_length=20)
+    # False when the building owner sets a known password (ready to sign in).
+    must_change_password: bool = False
 
 
 class UpdateUserRequest(BaseModel):
@@ -98,4 +101,5 @@ class UpdateUserRequest(BaseModel):
     role_id: str | None = Field(default=None, max_length=36)
     floor_number: str | None = Field(default=None, max_length=40)
     apartment_number: str | None = Field(default=None, max_length=40)
-    rut: str = Field(min_length=3, max_length=20)
+    # Optional — matches direct create when the building has no RUT yet.
+    rut: str = Field(default="", max_length=20)

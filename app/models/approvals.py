@@ -9,7 +9,11 @@ from app.core.database import Base
 
 
 class ApprovalModel(Base):
-    """One approval request for the multifamily owner DataTable."""
+    """One approval request for the multifamily owner DataTable.
+
+    Created when Property Manager opens a Tema without voting; Owner approves
+    or rejects before the topic can leave Esperando decisión.
+    """
 
     __tablename__ = "approvals"
 
@@ -18,5 +22,8 @@ class ApprovalModel(Base):
     category_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # pending | approved | rejected
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    topic_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

@@ -296,19 +296,21 @@ def test_create_user_allows_same_email_in_another_building() -> None:
         )
 
 
-def test_create_and_update_resident_requires_floor_and_apartment() -> None:
+def test_create_and_update_resident_unit_is_optional_on_direct_create() -> None:
     repository = InMemoryAccessRepository()
     registered = catalog()
     bootstrap_access(repository, registered)
     role = next(item for item in repository.list_roles() if item.name == "resident")
     users = UserService(repository)
 
-    with pytest.raises(ValueError, match="floor and apartment"):
-        users.create_user("Vecino", "vecino@example.com", "secreto-1", role.id)
+    # Building owners may create a resident without piso/espacio yet.
+    bare = users.create_user("Vecino", "vecino@example.com", "secreto-1", role.id)
+    assert bare.floor_number is None
+    assert bare.apartment_number is None
 
     created = users.create_user(
-        "Vecino",
-        "vecino@example.com",
+        "Vecina",
+        "vecina@example.com",
         "secreto-1",
         role.id,
         floor_number="3",
@@ -320,7 +322,7 @@ def test_create_and_update_resident_requires_floor_and_apartment() -> None:
     updated = users.update_user(
         created.id,
         "Vecino Uno",
-        "vecino@example.com",
+        "vecina@example.com",
         None,
         role.id,
         floor_number="4",
@@ -329,16 +331,17 @@ def test_create_and_update_resident_requires_floor_and_apartment() -> None:
     assert updated.floor_number == "4"
     assert updated.apartment_number == "402"
 
-    with pytest.raises(ValueError, match="floor and apartment"):
-        users.update_user(
-            created.id,
-            "Vecino Uno",
-            "vecino@example.com",
-            None,
-            role.id,
-            floor_number="",
-            apartment_number="402",
-        )
+    cleared = users.update_user(
+        created.id,
+        "Vecino Uno",
+        "vecina@example.com",
+        None,
+        role.id,
+        floor_number="",
+        apartment_number="",
+    )
+    assert cleared.floor_number is None
+    assert cleared.apartment_number is None
 
 
 def test_caretaker_permissions_match_administrator() -> None:

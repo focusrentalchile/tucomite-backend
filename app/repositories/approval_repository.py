@@ -2,11 +2,15 @@
 
 from datetime import datetime, timezone
 from typing import Protocol
+import uuid
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.domain.approvals import ApprovalRecord
+from app.domain.approvals import (
+    APPROVAL_STATUS_PENDING,
+    ApprovalRecord,
+)
 from app.models.approvals import ApprovalModel
 
 
@@ -18,10 +22,20 @@ def _iso(value: datetime | None) -> str | None:
     return value.isoformat(timespec="seconds")
 
 
+def _now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 class ApprovalRepository(Protocol):
     """Port used by ApprovalService."""
 
     def list_for_client(self, client_id: str) -> list[ApprovalRecord]: ...
+
+    def get(self, approval_id: str) -> ApprovalRecord | None: ...
+
+    def add(self, record: ApprovalRecord) -> ApprovalRecord: ...
+
+    def save(self, record: ApprovalRecord) -> ApprovalRecord: ...
 
 
 class SqlApprovalRepository:
@@ -38,6 +52,42 @@ class SqlApprovalRepository:
         ).all()
         return [self._to_record(row) for row in rows]
 
+    def get(self, approval_id: str) -> ApprovalRecord | None:
+        row = self._session.get(ApprovalModel, approval_id)
+        return self._to_record(row) if row is not None else None
+
+    def add(self, record: ApprovalRecord) -> ApprovalRecord:
+        now = _now()
+        approval_id = record.approval_id or str(uuid.uuid4())
+        row = ApprovalModel(
+            approval_id=approval_id,
+            client_id=record.client_id,
+            category_id=record.category_id,
+            title=record.title,
+            description=record.description or "",
+            status=record.status or APPROVAL_STATUS_PENDING,
+            topic_id=record.topic_id,
+            created_at=now,
+            updated_at=now,
+        )
+        self._session.add(row)
+        self._session.flush()
+        return self._to_record(row)
+
+    def save(self, record: ApprovalRecord) -> ApprovalRecord:
+        row = self._session.get(ApprovalModel, record.approval_id)
+        if row is None:
+            return self.add(record)
+        row.client_id = record.client_id
+        row.category_id = record.category_id
+        row.title = record.title
+        row.description = record.description or ""
+        row.status = record.status or APPROVAL_STATUS_PENDING
+        row.topic_id = record.topic_id
+        row.updated_at = _now()
+        self._session.flush()
+        return self._to_record(row)
+
     def _to_record(self, row: ApprovalModel) -> ApprovalRecord:
         return ApprovalRecord(
             approval_id=row.approval_id,
@@ -47,4 +97,6 @@ class SqlApprovalRepository:
             description=row.description or "",
             created_at=_iso(row.created_at) or "",
             updated_at=_iso(row.updated_at) or "",
+            status=getattr(row, "status", None) or APPROVAL_STATUS_PENDING,
+            topic_id=getattr(row, "topic_id", None),
         )

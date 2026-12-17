@@ -306,11 +306,14 @@ def init_database() -> None:
                     "`category_id` VARCHAR(36) NOT NULL, "
                     "`title` VARCHAR(200) NOT NULL, "
                     "`description` TEXT NOT NULL, "
+                    "`status` VARCHAR(20) NOT NULL DEFAULT 'pending', "
+                    "`topic_id` VARCHAR(36) NULL, "
                     "`created_at` DATETIME NOT NULL, "
                     "`updated_at` DATETIME NOT NULL, "
                     "PRIMARY KEY (`approval_id`), "
                     "KEY `ix_approvals_client_id` (`client_id`), "
-                    "KEY `ix_approvals_category_id` (`category_id`)"
+                    "KEY `ix_approvals_category_id` (`category_id`), "
+                    "KEY `ix_approvals_topic_id` (`topic_id`)"
                     ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
                 ),
             )
@@ -327,6 +330,35 @@ def init_database() -> None:
                     text(
                         "ALTER TABLE `approvals` "
                         "ADD COLUMN `description` TEXT NOT NULL"
+                    ),
+                )
+            has_status = connection.execute(
+                text(
+                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                    "WHERE TABLE_SCHEMA = DATABASE() "
+                    "AND TABLE_NAME = 'approvals' AND COLUMN_NAME = 'status'"
+                ),
+            ).scalar()
+            if not has_status:
+                connection.execute(
+                    text(
+                        "ALTER TABLE `approvals` "
+                        "ADD COLUMN `status` VARCHAR(20) NOT NULL DEFAULT 'pending'"
+                    ),
+                )
+            has_topic_id = connection.execute(
+                text(
+                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                    "WHERE TABLE_SCHEMA = DATABASE() "
+                    "AND TABLE_NAME = 'approvals' AND COLUMN_NAME = 'topic_id'"
+                ),
+            ).scalar()
+            if not has_topic_id:
+                connection.execute(
+                    text(
+                        "ALTER TABLE `approvals` "
+                        "ADD COLUMN `topic_id` VARCHAR(36) NULL, "
+                        "ADD KEY `ix_approvals_topic_id` (`topic_id`)"
                     ),
                 )
         blog_exist = connection.execute(

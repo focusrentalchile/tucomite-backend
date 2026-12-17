@@ -2,6 +2,17 @@
 
 from dataclasses import dataclass
 
+APPROVAL_STATUS_PENDING = "pending"
+APPROVAL_STATUS_APPROVED = "approved"
+APPROVAL_STATUS_REJECTED = "rejected"
+APPROVAL_STATUSES = frozenset(
+    {
+        APPROVAL_STATUS_PENDING,
+        APPROVAL_STATUS_APPROVED,
+        APPROVAL_STATUS_REJECTED,
+    },
+)
+
 
 @dataclass(frozen=True)
 class ApprovalCategoryRecord:
@@ -22,3 +33,5 @@ class ApprovalRecord:
     description: str
     created_at: str
     updated_at: str
+    status: str = APPROVAL_STATUS_PENDING
+    topic_id: str | None = None

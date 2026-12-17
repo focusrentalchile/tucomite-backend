@@ -287,30 +287,45 @@ class TopicService:
         voting_starts_at: str | None = None,
         voting_ends_at: str | None = None,
         default_window_hours: int | None = None,
+        *,
+        requires_voting: bool = True,
+        status_id: int | None = None,
     ) -> TopicRecord:
-        """Store a topic in the open status.
+        """Store a topic.
 
-        ``client_id`` is the creator's building, so everyone in it sees the topic.
-        The voting window comes from the given dates; when no end is given and
-        ``default_window_hours`` is set, the window closes that many hours after it opens.
+        Residential topics open in Abiertos with a poll and voting window.
+        Multifamily topics (``requires_voting=False``) land in Esperando decisión
+        until the Owner approves; they only store title, description, category,
+        and attachments.
         """
         if priority_id not in PRIORITY_IDS:
             raise InvalidTopicPriority()
-        normalized_type = (vote_type or VOTE_TYPE_YES_NO).strip().lower()
-        options = _normalize_vote_options(normalized_type, vote_options)
-        window_starts, window_ends = resolve_voting_window(
-            voting_starts_at,
-            voting_ends_at,
-            default_hours=default_window_hours,
-        )
+        if requires_voting:
+            normalized_type = (vote_type or VOTE_TYPE_YES_NO).strip().lower()
+            options = _normalize_vote_options(normalized_type, vote_options)
+            window_starts, window_ends = resolve_voting_window(
+                voting_starts_at,
+                voting_ends_at,
+                default_hours=default_window_hours,
+            )
+            decision_text = decision.strip()
+            initial_status = status_id if status_id is not None else OPEN_STATUS_ID
+        else:
+            normalized_type = VOTE_TYPE_YES_NO
+            options = ()
+            window_starts, window_ends = None, None
+            decision_text = ""
+            initial_status = status_id if status_id is not None else WAITING_STATUS_ID
+        if initial_status not in _VALID_STATUS_IDS:
+            raise InvalidTopicStatus()
         topic = TopicRecord(
             id=str(uuid.uuid4()),
             title=title.strip(),
             description=description.strip(),
             category_key=category_key.strip(),
             attachment_name=attachment_name.strip(),
-            decision=decision.strip(),
-            status_id=OPEN_STATUS_ID,
+            decision=decision_text,
+            status_id=initial_status,
             priority_id=priority_id,
             period_id=period_id,
             vote_type=normalized_type,
