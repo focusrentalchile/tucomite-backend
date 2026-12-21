@@ -17,6 +17,7 @@ class RecurringTopicUpdateRequest(BaseModel):
     due_date: str | None = Field(default=None, max_length=10)
     frequency: Literal["daily", "weekly", "monthly"]
     weekday: int | None = Field(default=None, ge=0, le=6)
+    start_on: str | None = Field(default=None, max_length=10)
     attachments: list[TopicAttachmentPayload] | None = None
 
 
@@ -34,6 +35,7 @@ class RecurringTopicResponse(BaseModel):
     frequency: Literal["daily", "weekly", "monthly"]
     weekday: int | None = None
     month_day: int | None = None
+    start_on: str
     next_run_on: str
     created_at: str
 

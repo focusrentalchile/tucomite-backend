@@ -49,6 +49,28 @@ def next_occurrence(
     raise ValueError("Unknown recurrence frequency.")
 
 
+def occurrence_on_or_after(
+    start: date,
+    frequency: str,
+    *,
+    weekday: int | None = None,
+    month_day: int | None = None,
+) -> date:
+    """First scheduled date on ``start`` or after it."""
+    if frequency == "daily":
+        return start
+    if frequency == "weekly":
+        target = start.weekday() if weekday is None else int(weekday)
+        return start + timedelta(days=(target - start.weekday()) % 7)
+    if frequency == "monthly":
+        wanted = month_day or start.day
+        candidate = _month_date(start.year, start.month, wanted)
+        if candidate >= start:
+            return candidate
+        return next_occurrence(start, "monthly", month_day=wanted)
+    raise ValueError("Unknown recurrence frequency.")
+
+
 def _month_date(year: int, month: int, day: int) -> date:
     last = calendar.monthrange(year, month)[1]
     return date(year, month, min(max(1, day), last))

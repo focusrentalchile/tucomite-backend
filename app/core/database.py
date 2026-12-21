@@ -840,7 +840,7 @@ def init_database() -> None:
                         "AND TABLE_NAME = 'agreements' AND COLUMN_NAME = 'pdf_bytes'"
                     ),
                 ).scalar()
-                # Branded actas with logo are >64 KiB; plain BLOB rejects the insert.
+                # Branded minutes with logo are >64 KiB; plain BLOB rejects the insert.
                 if pdf_column_type and str(pdf_column_type).lower() == "blob":
                     connection.execute(
                         text("ALTER TABLE `agreements` MODIFY COLUMN `pdf_bytes` LONGBLOB NOT NULL"),

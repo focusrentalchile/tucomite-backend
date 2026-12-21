@@ -49,6 +49,8 @@ class CreateTopicRequest(BaseModel):
     recurrence_frequency: Literal["daily", "weekly", "monthly"] | None = None
     # Monday = 0 ... Sunday = 6, used by weekly recurrence.
     recurrence_weekday: int | None = Field(default=None, ge=0, le=6)
+    # First day of the recurrence schedule (YYYY-MM-DD). Defaults to today.
+    recurrence_start_on: str | None = Field(default=None, max_length=10)
 
 
 class UpdateTopicRequest(BaseModel):

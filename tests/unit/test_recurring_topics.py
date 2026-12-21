@@ -85,6 +85,47 @@ def test_recurring_rule_generates_copy_with_shifted_due_date(session) -> None:
     assert rule.next_run_on == date(2027, 1, 4)
 
 
+def test_future_start_date_sets_first_generated_occurrence(session) -> None:
+    service = RecurringTopicService(session)
+    rule = service.create_from_topic(
+        client_id="building-1",
+        source_topic_id="source-1",
+        title="Informe diario",
+        description="Mismo contenido",
+        category_id="expense",
+        attachment_name="",
+        attachments=[],
+        due_date="2026-12-24",
+        frequency="daily",
+        weekday=None,
+        start_on="2026-12-25",
+        created_by_user_id="user-1",
+        today=date(2026, 12, 21),
+    )
+    assert rule.anchor_date == date(2026, 12, 25)
+    assert rule.next_run_on == date(2026, 12, 25)
+    assert service.generate_due(today=date(2026, 12, 24)) == 0
+    assert service.generate_due(today=date(2026, 12, 25)) == 1
+
+    updated = service.update(
+        rule.recurring_id,
+        client_id="building-1",
+        title="Informe diario",
+        description="Mismo contenido",
+        category_id="expense",
+        attachment_name="",
+        due_date="2026-12-24",
+        frequency="weekly",
+        weekday=0,
+        attachments=None,
+        start_on="2026-12-28",
+        today=date(2026, 12, 21),
+    )
+    assert updated["start_on"] == "2026-12-28"
+    session.refresh(rule)
+    assert rule.next_run_on == date(2026, 12, 28)
+
+
 def test_edit_and_delete_recurring_topic(session) -> None:
     service = RecurringTopicService(session)
     rule = service.create_from_topic(

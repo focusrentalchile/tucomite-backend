@@ -1,4 +1,4 @@
-"""Agreement endpoints for published closed-topic actas."""
+"""Agreement endpoints for published closed-topic minutes."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
@@ -58,7 +58,7 @@ def list_agreements(
         ).workspace_client_ids(user_id=actor.user_id, home_client_id=actor.client_id)
         if selected not in workspace:
             raise HTTPException(status_code=403, detail="That building is not in your workspace.")
-    # Closed topics that never got an acta (e.g. heal/PDF failure) are published here.
+    # Closed topics that never got minutes (e.g. heal/PDF failure) are published here.
     # Per-topic SAVEPOINTs live inside backfill; do not wrap the whole loop in one
     # outer savepoint (that used to discard successful publishes on later errors).
     backfill_client = selected or actor.client_id
@@ -97,7 +97,7 @@ def download_agreement_pdf(
     service: AgreementService = Depends(get_agreement_service),
     _: Actor = Depends(require_permission("agreements", "view")),
 ) -> Response:
-    """Download the formal invoice-style PDF acta for one agreement."""
+    """Download the formal invoice-style PDF minutes for one agreement."""
     try:
         agreement = service.get_agreement_pdf(agreement_id)
     except AgreementNotFound as error:

@@ -483,7 +483,7 @@ def read_topics(
                 pass
             healed.append(topic)
             continue
-        # PDF actas are published on close / Acuerdos — not on every board poll.
+        # PDF minutes are published on close / Acuerdos — not on every board poll.
         healed.append(next_topic)
     topics = healed
     topic_ids = [topic.id for topic in topics]
@@ -736,6 +736,7 @@ def create_topic(
                 due_date=topic.due_date,
                 frequency=body.recurrence_frequency,
                 weekday=body.recurrence_weekday,
+                start_on=body.recurrence_start_on,
                 created_by_user_id=actor.user_id,
             )
         except InvalidRecurrence as error:

@@ -19,6 +19,8 @@ from app.models.management import (
 )
 from app.models.notifications import NotificationModel
 from app.models.periods import PeriodModel
+from app.models.periodic_minutes import PeriodicMinutesModel
+from app.models.topic_due_reminders import TopicDueReminderModel
 from app.models.platform_settings import PlatformSettingsModel
 from app.models.projects import ProjectAttachmentModel, ProjectModel
 from app.models.recurring_topics import RecurringTopicModel, RecurringTopicOccurrenceModel

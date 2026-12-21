@@ -23,6 +23,7 @@ from app.api.v1.endpoints import (
     legal_settings,
     messages,
     notifications,
+    periodic_minutes,
     periods,
     platform_settings,
     projects,
@@ -62,4 +63,5 @@ api_router.include_router(approvals.router)
 api_router.include_router(topics.router)
 api_router.include_router(recurring_topics.router)
 api_router.include_router(agreements.router)
+api_router.include_router(periodic_minutes.router)
 

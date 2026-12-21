@@ -67,6 +67,7 @@ def update_recurring_topic(
             due_date=body.due_date,
             frequency=body.frequency,
             weekday=body.weekday,
+            start_on=body.start_on,
             attachments=(
                 [item.model_dump() for item in body.attachments]
                 if body.attachments is not None

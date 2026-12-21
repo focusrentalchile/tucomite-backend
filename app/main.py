@@ -17,12 +17,12 @@ from app.services.blog_cover_storage import blog_cover_dir
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
-    """Run the recurring-topic scheduler while the API is serving."""
-    from app.services.recurring_topic_service import run_recurring_generation, start_recurring_scheduler
+    """Run the multifamily scheduled jobs while the API is serving."""
+    from app.services.scheduled_jobs import run_all_jobs, start_scheduled_jobs
 
     stop = threading.Event()
-    run_recurring_generation()
-    start_recurring_scheduler(stop)
+    run_all_jobs()
+    start_scheduled_jobs(stop)
     try:
         yield
     finally:

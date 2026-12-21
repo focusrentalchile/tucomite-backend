@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import json
 import logging
-import threading
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
@@ -17,6 +16,7 @@ from app.domain.recurring_topics import (
     chile_today,
     due_date_for_occurrence,
     next_occurrence,
+    occurrence_on_or_after,
 )
 from app.domain.topics import WAITING_STATUS_ID
 from app.models.recurring_topics import RecurringTopicModel, RecurringTopicOccurrenceModel
@@ -85,6 +85,7 @@ def serialize_recurring_topic(row: RecurringTopicModel) -> dict:
         "frequency": row.frequency,
         "weekday": row.weekday,
         "month_day": row.month_day,
+        "start_on": row.anchor_date.isoformat(),
         "next_run_on": row.next_run_on.isoformat(),
         "created_at": row.created_at.isoformat() if row.created_at else "",
     }
@@ -120,6 +121,7 @@ class RecurringTopicService:
         weekday: int | None,
         created_by_user_id: str | None,
         today: date | None = None,
+        start_on: str | None = None,
     ) -> RecurringTopicModel:
         """Save the schedule for a newly created multifamily topic."""
         cleaned_frequency = (frequency or "").strip().casefold()
@@ -128,7 +130,13 @@ class RecurringTopicService:
         category = (category_id or "").strip().casefold()
         if category not in MULTIFAMILY_TOPIC_CATEGORY_IDS:
             raise InvalidRecurrence("Invalid multifamily category.")
-        anchor = today or chile_today()
+        current = today or chile_today()
+        try:
+            anchor = _parse_date(start_on) if start_on and start_on.strip() else current
+        except ValueError as error:
+            raise InvalidRecurrence("recurrence_start_on must be a valid YYYY-MM-DD date.") from error
+        if anchor is None:
+            anchor = current
         chosen_weekday = anchor.weekday()
         if cleaned_frequency == "weekly":
             chosen_weekday = anchor.weekday() if weekday is None else int(weekday)
@@ -163,12 +171,21 @@ class RecurringTopicService:
             weekday=chosen_weekday if cleaned_frequency == "weekly" else None,
             month_day=anchor.day if cleaned_frequency == "monthly" else None,
             anchor_date=anchor,
-            last_occurrence_on=anchor,
-            next_run_on=next_occurrence(
-                anchor,
-                cleaned_frequency,
-                weekday=chosen_weekday,
-                month_day=anchor.day,
+            last_occurrence_on=anchor if anchor <= current else anchor - timedelta(days=1),
+            next_run_on=(
+                occurrence_on_or_after(
+                    anchor,
+                    cleaned_frequency,
+                    weekday=chosen_weekday,
+                    month_day=anchor.day,
+                )
+                if anchor > current
+                else next_occurrence(
+                    current,
+                    cleaned_frequency,
+                    weekday=chosen_weekday,
+                    month_day=anchor.day,
+                )
             ),
             created_by_user_id=created_by_user_id,
             created_at=now,
@@ -191,6 +208,7 @@ class RecurringTopicService:
         weekday: int | None,
         attachments: list[dict] | None,
         today: date | None = None,
+        start_on: str | None = None,
     ) -> dict:
         """Update future copies of one recurring topic."""
         row = self._owned(recurring_id, client_id)
@@ -208,6 +226,16 @@ class RecurringTopicService:
             raise InvalidRecurrence("due_date must be a valid YYYY-MM-DD date.") from error
 
         schedule_changed = cleaned_frequency != row.frequency
+        if start_on and start_on.strip():
+            try:
+                requested_start = _parse_date(start_on)
+            except ValueError as error:
+                raise InvalidRecurrence("start_on must be a valid YYYY-MM-DD date.") from error
+            if requested_start is not None and requested_start != row.anchor_date:
+                row.anchor_date = requested_start
+                schedule_changed = True
+                if cleaned_frequency == "monthly":
+                    row.month_day = requested_start.day
         if cleaned_frequency == "weekly":
             chosen_weekday = row.weekday if weekday is None else int(weekday)
             if chosen_weekday is None:
@@ -247,13 +275,21 @@ class RecurringTopicService:
             )
         if schedule_changed:
             current = today or chile_today()
-            base = max(row.last_occurrence_on, current)
-            row.next_run_on = next_occurrence(
-                base,
-                cleaned_frequency,
-                weekday=row.weekday,
-                month_day=row.month_day,
-            )
+            if row.anchor_date > current and row.anchor_date > row.last_occurrence_on:
+                row.next_run_on = occurrence_on_or_after(
+                    row.anchor_date,
+                    cleaned_frequency,
+                    weekday=row.weekday,
+                    month_day=row.month_day,
+                )
+            else:
+                base = max(row.last_occurrence_on, current)
+                row.next_run_on = next_occurrence(
+                    base,
+                    cleaned_frequency,
+                    weekday=row.weekday,
+                    month_day=row.month_day,
+                )
         row.updated_at = _now()
         self._session.flush()
         return serialize_recurring_topic(row)
@@ -378,15 +414,3 @@ def run_recurring_generation() -> int:
         return 0
     finally:
         session.close()
-
-
-def start_recurring_scheduler(stop: threading.Event, interval_seconds: float = 60.0) -> threading.Thread:
-    """Start a background loop that creates due recurring topics."""
-
-    def loop() -> None:
-        while not stop.wait(interval_seconds):
-            run_recurring_generation()
-
-    thread = threading.Thread(target=loop, name="recurring-topics", daemon=True)
-    thread.start()
-    return thread

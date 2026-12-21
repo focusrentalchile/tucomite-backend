@@ -96,7 +96,7 @@ def test_publish_from_closed_topic_creates_pdf_once() -> None:
     assert "¿Quedó listo?" in first.summary
 
 
-def test_backfill_missing_publishes_closed_topics_without_acta() -> None:
+def test_backfill_missing_publishes_closed_topics_without_minutes() -> None:
     agreements = InMemoryAgreementRepository()
     topics = _Topics()
     service = AgreementService(agreements, topics)

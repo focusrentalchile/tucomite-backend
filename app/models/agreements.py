@@ -10,7 +10,7 @@ from app.core.database import Base
 
 
 class AgreementModel(Base):
-    """A closed topic published as an agreement with a PDF acta."""
+    """A closed topic published as an agreement with PDF minutes."""
 
     __tablename__ = "agreements"
 

@@ -18,6 +18,7 @@ OWNER_FALLBACK_PERMISSIONS: frozenset[str] = frozenset(
         "users.view",
         "users.create",
         "users.delete",
+        "legal.view",
     }
 )
 

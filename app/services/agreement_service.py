@@ -1,4 +1,4 @@
-"""Publish closed topics as agreements with branded PDF actas."""
+"""Publish closed topics as agreements with branded PDF minutes."""
 
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ logger = logging.getLogger(__name__)
 
 
 def _fallback_pdf(title: str) -> bytes:
-    """Tiny branded-less PDF so a failed acta still creates a listable agreement."""
+    """Tiny branded-less PDF so failed minutes still create a listable agreement."""
     buffer = BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4)
     styles = getSampleStyleSheet()
@@ -133,7 +133,7 @@ class AgreementService:
         return self._agreements.add(record)
 
     def backfill_missing_for_client(self, client_id: str | None) -> list[AgreementRecord]:
-        """Publish agreements for closed topics that still lack an acta.
+        """Publish agreements for closed topics that still lack minutes.
 
         Each publish runs in a SAVEPOINT when a SQL session is available so one
         PDF/DB failure cannot poison later publishes or list_agreements.

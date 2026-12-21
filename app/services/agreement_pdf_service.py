@@ -1,4 +1,4 @@
-"""Builds a professional agreement PDF acta (meeting-minutes style)."""
+"""Builds a professional agreement PDF in meeting-minutes style."""
 
 from __future__ import annotations
 
@@ -109,7 +109,7 @@ def build_agreement_pdf(
     issued_at: str | None = None,
     folio: int | None = None,
 ) -> bytes:
-    """Return PDF bytes for one agreement as a professional committee acta."""
+    """Return PDF bytes for one agreement as professional committee minutes."""
     buffer = BytesIO()
     page_width, _page_height = letter
     left = 22 * mm
@@ -129,7 +129,7 @@ def build_agreement_pdf(
     styles = getSampleStyleSheet()
 
     brand_title = ParagraphStyle(
-        "ActaBrand",
+        "MinutesBrand",
         parent=styles["Normal"],
         fontName="Helvetica-Bold",
         fontSize=12,
@@ -138,7 +138,7 @@ def build_agreement_pdf(
         alignment=TA_LEFT,
     )
     brand_sub = ParagraphStyle(
-        "ActaBrandSub",
+        "MinutesBrandSub",
         parent=styles["Normal"],
         fontName="Helvetica",
         fontSize=9,
@@ -147,7 +147,7 @@ def build_agreement_pdf(
         alignment=TA_LEFT,
     )
     admin_style = ParagraphStyle(
-        "ActaAdmin",
+        "MinutesAdmin",
         parent=styles["Normal"],
         fontName="Helvetica",
         fontSize=10,
@@ -156,7 +156,7 @@ def build_agreement_pdf(
         alignment=TA_LEFT,
     )
     folio_style = ParagraphStyle(
-        "ActaFolio",
+        "MinutesFolio",
         parent=styles["Normal"],
         fontName="Helvetica-Bold",
         fontSize=12,
@@ -165,7 +165,7 @@ def build_agreement_pdf(
         alignment=TA_RIGHT,
     )
     folio_date = ParagraphStyle(
-        "ActaFolioDate",
+        "MinutesFolioDate",
         parent=styles["Normal"],
         fontName="Helvetica",
         fontSize=10,
@@ -174,7 +174,7 @@ def build_agreement_pdf(
         alignment=TA_RIGHT,
     )
     doc_title = ParagraphStyle(
-        "ActaDocTitle",
+        "MinutesDocTitle",
         parent=styles["Normal"],
         fontName="Helvetica-Bold",
         fontSize=16,
@@ -185,7 +185,7 @@ def build_agreement_pdf(
         spaceAfter=2,
     )
     section = ParagraphStyle(
-        "ActaSection",
+        "MinutesSection",
         parent=styles["Normal"],
         fontName="Helvetica-Bold",
         fontSize=11,
@@ -196,7 +196,7 @@ def build_agreement_pdf(
         spaceAfter=4,
     )
     body = ParagraphStyle(
-        "ActaBody",
+        "MinutesBody",
         parent=styles["Normal"],
         fontName="Helvetica",
         fontSize=10,
@@ -205,12 +205,12 @@ def build_agreement_pdf(
         alignment=TA_JUSTIFY,
     )
     body_left = ParagraphStyle(
-        "ActaBodyLeft",
+        "MinutesBodyLeft",
         parent=body,
         alignment=TA_LEFT,
     )
     meta_line = ParagraphStyle(
-        "ActaMeta",
+        "MinutesMeta",
         parent=styles["Normal"],
         fontName="Helvetica",
         fontSize=10,
@@ -219,7 +219,7 @@ def build_agreement_pdf(
         alignment=TA_LEFT,
     )
     bullet = ParagraphStyle(
-        "ActaBullet",
+        "MinutesBullet",
         parent=styles["Normal"],
         fontName="Helvetica",
         fontSize=10,
@@ -228,7 +228,7 @@ def build_agreement_pdf(
         alignment=TA_LEFT,
     )
     footer_style = ParagraphStyle(
-        "ActaFooter",
+        "MinutesFooter",
         parent=styles["Normal"],
         fontName="Helvetica",
         fontSize=8,
@@ -296,7 +296,7 @@ def build_agreement_pdf(
     story.append(HRFlowable(width="100%", thickness=1, color=INK, spaceBefore=0, spaceAfter=8))
     story.append(Paragraph("ACTA DE ACUERDO", doc_title))
     story.append(Paragraph(_escape(title), ParagraphStyle(
-        "ActaTopicTitle",
+        "MinutesTopicTitle",
         parent=doc_title,
         fontName="Helvetica",
         fontSize=12,
@@ -307,7 +307,7 @@ def build_agreement_pdf(
     )))
     story.append(HRFlowable(width="100%", thickness=0.6, color=RULE, spaceBefore=0, spaceAfter=6))
 
-    # --- Ordered acta body ---
+    # --- Ordered minutes body ---
     story.append(Paragraph("1. Identificación", section))
     story.append(Paragraph(f"<b>Categoría:</b> {_escape(category)}", meta_line))
     story.append(Paragraph(f"<b>Fecha de emisión:</b> {_escape(issued)}", meta_line))
