@@ -283,7 +283,7 @@ class ClientService:
 
     def delete_client(self, client_id: str) -> None:
         """Delete a client and every user belonging to that client."""
-        self.get_client(client_id)
+        client = self.get_client(client_id)
         for user in self._access.list_users():
             if user.client_id != client_id:
                 continue
@@ -294,9 +294,21 @@ class ClientService:
             from app.repositories.client_purge import purge_client_dependencies
 
             purge_client_dependencies(session, client_id)
+        deleted_ids: set[str] = set()
         for user in self._access.list_users():
             if user.client_id == client_id:
                 self._access.delete_user(user.id)
+                deleted_ids.add(user.id)
+        if client.admin_user_id and client.admin_user_id not in deleted_ids:
+            admin = self._access.get_user(client.admin_user_id)
+            if admin is not None:
+                role = self._access.get_role(admin.role_id)
+                used_elsewhere = any(
+                    other.id != client_id and other.admin_user_id == admin.id
+                    for other in self._clients.list_clients()
+                )
+                if (role is None or not role.system) and not used_elsewhere:
+                    self._access.delete_user(admin.id)
         self._clients.delete_client(client_id)
 
     def _release_email_if_orphaned(self, email: str) -> None:

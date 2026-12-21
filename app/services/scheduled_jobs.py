@@ -14,9 +14,21 @@ SLOW_JOB_EVERY_TICKS = 10
 
 def run_all_jobs() -> None:
     """One full pass of every scheduled job (used at startup)."""
+    from app.core.database import SessionLocal
+    from app.repositories.client_purge import purge_orphaned_client_users
     from app.services.periodic_minutes_service import run_periodic_minutes
     from app.services.recurring_topic_service import run_recurring_generation
     from app.services.topic_due_reminder_service import run_due_reminders
+
+    session = SessionLocal()
+    try:
+        purge_orphaned_client_users(session)
+        session.commit()
+    except Exception:
+        session.rollback()
+        logger.exception("Orphaned client user cleanup failed")
+    finally:
+        session.close()
 
     run_recurring_generation()
     run_due_reminders()

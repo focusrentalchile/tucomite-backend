@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.models.access import UserModel
 from app.models.account import AccountClosureRequestModel
 from app.models.agreements import AgreementModel
+from app.models.approvals import ApprovalModel
 from app.models.building_wall import BuildingWallPostModel
 from app.models.client_settings import ClientSettingsModel
 from app.models.committee import CommitteeMemberModel
@@ -25,9 +26,12 @@ from app.models.messages import (
     ResidentMessageStatusEventModel,
 )
 from app.models.notifications import NotificationModel
+from app.models.periodic_minutes import PeriodicMinutesModel
 from app.models.periods import PeriodModel
 from app.models.projects import ProjectAttachmentModel, ProjectModel
+from app.models.recurring_topics import RecurringTopicModel, RecurringTopicOccurrenceModel
 from app.models.support import SupportAttachmentModel, SupportReplyModel, SupportTicketModel
+from app.models.topic_due_reminders import TopicDueReminderModel
 from app.models.topics import (
     TopicAttachmentModel,
     TopicCompletionAttachmentModel,
@@ -65,47 +69,56 @@ def _purge_topics(session: Session, topic_ids: list[str]) -> None:
 
 def _purge_legacy_gestion_tables(session: Session, client_id: str, user_ids: list[str]) -> None:
     """Remove leftover rows from renamed gestion_* tables that still keep MySQL FKs."""
-    from sqlalchemy import bindparam
+    from sqlalchemy import bindparam, inspect
 
-    session.execute(
-        text("DELETE FROM gestion_workspace_imports WHERE client_id = :client_id"),
-        {"client_id": client_id},
-    )
-    session.execute(
-        text("DELETE FROM gestion_tasks WHERE client_id = :client_id"),
-        {"client_id": client_id},
-    )
+    inspector = inspect(session.get_bind())
+    has_imports = inspector.has_table("gestion_workspace_imports")
+    has_tasks = inspector.has_table("gestion_tasks")
+    has_messages = inspector.has_table("gestion_messages")
+    if has_imports:
+        session.execute(
+            text("DELETE FROM gestion_workspace_imports WHERE client_id = :client_id"),
+            {"client_id": client_id},
+        )
+    if has_tasks:
+        session.execute(
+            text("DELETE FROM gestion_tasks WHERE client_id = :client_id"),
+            {"client_id": client_id},
+        )
     if not user_ids:
         return
     user_ids_param = bindparam("user_ids", expanding=True)
-    session.execute(
-        text(
-            "DELETE FROM gestion_workspace_imports WHERE administrator_user_id IN :user_ids"
-        ).bindparams(user_ids_param),
-        {"user_ids": user_ids},
-    )
-    session.execute(
-        text(
-            """
-            DELETE gm FROM gestion_messages gm
-            INNER JOIN gestion_tasks gt ON gt.id = gm.task_id
-            WHERE gt.created_by_user_id IN :user_ids
-               OR gt.assignee_user_id IN :user_ids
-               OR gm.author_user_id IN :user_ids
-            """
-        ).bindparams(user_ids_param),
-        {"user_ids": user_ids},
-    )
-    session.execute(
-        text(
-            """
-            DELETE FROM gestion_tasks
-            WHERE created_by_user_id IN :user_ids
-               OR assignee_user_id IN :user_ids
-            """
-        ).bindparams(user_ids_param),
-        {"user_ids": user_ids},
-    )
+    if has_imports:
+        session.execute(
+            text(
+                "DELETE FROM gestion_workspace_imports WHERE administrator_user_id IN :user_ids"
+            ).bindparams(user_ids_param),
+            {"user_ids": user_ids},
+        )
+    if has_messages and has_tasks:
+        session.execute(
+            text(
+                """
+                DELETE gm FROM gestion_messages gm
+                INNER JOIN gestion_tasks gt ON gt.id = gm.task_id
+                WHERE gt.created_by_user_id IN :user_ids
+                   OR gt.assignee_user_id IN :user_ids
+                   OR gm.author_user_id IN :user_ids
+                """
+            ).bindparams(user_ids_param),
+            {"user_ids": user_ids},
+        )
+    if has_tasks:
+        session.execute(
+            text(
+                """
+                DELETE FROM gestion_tasks
+                WHERE created_by_user_id IN :user_ids
+                   OR assignee_user_id IN :user_ids
+                """
+            ).bindparams(user_ids_param),
+            {"user_ids": user_ids},
+        )
 
 
 def purge_client_dependencies(session: Session, client_id: str) -> None:
@@ -134,6 +147,27 @@ def purge_client_dependencies(session: Session, client_id: str) -> None:
     _purge_topics(session, topic_ids)
 
     session.execute(delete(AgreementModel).where(AgreementModel.client_id == client_id))
+    session.execute(delete(ApprovalModel).where(ApprovalModel.client_id == client_id))
+    session.execute(delete(PeriodicMinutesModel).where(PeriodicMinutesModel.client_id == client_id))
+    session.execute(
+        delete(TopicDueReminderModel).where(TopicDueReminderModel.client_id == client_id),
+    )
+    recurring_ids = list(
+        session.scalars(
+            select(RecurringTopicModel.recurring_id).where(
+                RecurringTopicModel.client_id == client_id,
+            ),
+        ).all(),
+    )
+    if recurring_ids:
+        session.execute(
+            delete(RecurringTopicOccurrenceModel).where(
+                RecurringTopicOccurrenceModel.recurring_id.in_(recurring_ids),
+            ),
+        )
+        session.execute(
+            delete(RecurringTopicModel).where(RecurringTopicModel.recurring_id.in_(recurring_ids)),
+        )
 
     if period_ids:
         project_ids = list(
@@ -238,3 +272,30 @@ def purge_client_dependencies(session: Session, client_id: str) -> None:
         session.execute(delete(SupportTicketModel).where(SupportTicketModel.id.in_(ticket_ids)))
 
     session.flush()
+
+
+def purge_orphaned_client_users(session: Session) -> int:
+    """Delete building users whose client_id no longer exists in clients."""
+    from app.models.access import ClientModel, RoleModel
+    from app.repositories.access_repository import SqlAccessRepository
+
+    existing_clients = set(session.scalars(select(ClientModel.id)).all())
+    system_roles = set(
+        session.scalars(select(RoleModel.id).where(RoleModel.is_system.is_(True))).all(),
+    )
+    orphans = session.scalars(
+        select(UserModel).where(UserModel.client_id.is_not(None)),
+    ).all()
+    access = SqlAccessRepository(session)
+    removed = 0
+    for user in orphans:
+        if not user.client_id or user.client_id in existing_clients:
+            continue
+        if user.role_id in system_roles:
+            continue
+        access.delete_user(user.id)
+        removed += 1
+    if removed:
+        session.flush()
+    return removed
+
