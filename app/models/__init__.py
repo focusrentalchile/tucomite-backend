@@ -21,6 +21,7 @@ from app.models.notifications import NotificationModel
 from app.models.periods import PeriodModel
 from app.models.platform_settings import PlatformSettingsModel
 from app.models.projects import ProjectAttachmentModel, ProjectModel
+from app.models.recurring_topics import RecurringTopicModel, RecurringTopicOccurrenceModel
 from app.models.support import (
     SupportAttachmentModel,
     SupportReplyModel,
@@ -64,6 +65,8 @@ __all__ = [
     "PriorityModel",
     "ProjectAttachmentModel",
     "ProjectModel",
+    "RecurringTopicModel",
+    "RecurringTopicOccurrenceModel",
     "RoleModel",
     "RolePermissionModel",
     "StatusModel",

@@ -26,6 +26,7 @@ from app.api.v1.endpoints import (
     periods,
     platform_settings,
     projects,
+    recurring_topics,
     reports,
     seo,
     support,
@@ -59,5 +60,6 @@ api_router.include_router(insurance.router)
 api_router.include_router(invitations.router)
 api_router.include_router(approvals.router)
 api_router.include_router(topics.router)
+api_router.include_router(recurring_topics.router)
 api_router.include_router(agreements.router)
 

@@ -44,6 +44,11 @@ class CreateTopicRequest(BaseModel):
     voting_ends_at: str | None = Field(default=None, max_length=40)
     # Multifamily Temas require a deadline (YYYY-MM-DD) when creating.
     due_date: str | None = Field(default=None, max_length=10)
+    # Multifamily only: recreate this topic on the chosen schedule.
+    is_recurring: bool = False
+    recurrence_frequency: Literal["daily", "weekly", "monthly"] | None = None
+    # Monday = 0 ... Sunday = 6, used by weekly recurrence.
+    recurrence_weekday: int | None = Field(default=None, ge=0, le=6)
 
 
 class UpdateTopicRequest(BaseModel):

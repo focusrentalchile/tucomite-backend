@@ -1,0 +1,59 @@
+"""Schedule rules for multifamily recurring topics."""
+
+from __future__ import annotations
+
+import calendar
+from datetime import date, datetime, timedelta, timezone
+
+FREQUENCIES = frozenset({"daily", "weekly", "monthly"})
+MAX_CATCH_UP = 90
+
+
+def chile_today() -> date:
+    """Current calendar date in Chile."""
+    try:
+        from zoneinfo import ZoneInfo
+
+        return datetime.now(ZoneInfo("America/Santiago")).date()
+    except Exception:
+        return (datetime.now(timezone.utc) - timedelta(hours=3)).date()
+
+
+def next_occurrence(
+    after: date,
+    frequency: str,
+    *,
+    weekday: int | None = None,
+    month_day: int | None = None,
+) -> date:
+    """First scheduled date strictly after ``after``."""
+    if frequency == "daily":
+        return after + timedelta(days=1)
+    if frequency == "weekly":
+        target = 0 if weekday is None else int(weekday)
+        delta = (target - after.weekday()) % 7
+        if delta == 0:
+            delta = 7
+        return after + timedelta(days=delta)
+    if frequency == "monthly":
+        wanted = month_day or after.day
+        year, month = after.year, after.month
+        candidate = _month_date(year, month, wanted)
+        if candidate > after:
+            return candidate
+        if month == 12:
+            year, month = year + 1, 1
+        else:
+            month += 1
+        return _month_date(year, month, wanted)
+    raise ValueError("Unknown recurrence frequency.")
+
+
+def _month_date(year: int, month: int, day: int) -> date:
+    last = calendar.monthrange(year, month)[1]
+    return date(year, month, min(max(1, day), last))
+
+
+def due_date_for_occurrence(occurrence: date, offset_days: int) -> date:
+    """Shift the original deadline by the same distance from its creation date."""
+    return occurrence + timedelta(days=offset_days)

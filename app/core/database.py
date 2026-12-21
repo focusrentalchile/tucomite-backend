@@ -59,6 +59,7 @@ def init_database() -> None:
     from app.models import invitations as invitation_models  # noqa: F401
     from app.models import approval_categories as approval_category_models  # noqa: F401
     from app.models import approvals as approval_models  # noqa: F401
+    from app.models import recurring_topics as recurring_topic_models  # noqa: F401
     from app.models import topics as topic_models  # noqa: F401
     from app.models import agreements as agreement_models  # noqa: F401 — required for create_all
     from app.models import client_settings as client_settings_models  # noqa: F401

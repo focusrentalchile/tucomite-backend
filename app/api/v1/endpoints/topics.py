@@ -456,6 +456,16 @@ def read_topics(
     """Return open-period board cards without modal media (opinions, files, avatars)."""
     if not actor.client_id:
         return TopicListResponse(items=[])
+    try:
+        from app.services.recurring_topic_service import RecurringTopicService
+
+        RecurringTopicService(db).generate_due()
+    except Exception:
+        logger.exception("Recurring topic generation failed while listing topics")
+        try:
+            db.rollback()
+        except Exception:
+            pass
     topics = _topics_for_open_period(service, db, client_id=actor.client_id)
     committee_size = SqlCommitteeRepository(db).count_voter_seats(actor.client_id)
     healed: list = []
@@ -607,6 +617,11 @@ def create_topic(
 
     client = SqlClientRepository(db).get_client(actor.client_id)
     is_multifamily = bool(client and (client.client_type or "").casefold() == "multifamily")
+    if body.is_recurring and is_multifamily:
+        if body.recurrence_frequency not in {"daily", "weekly", "monthly"}:
+            raise HTTPException(status_code=422, detail="Choose how often the recurring topic is created.")
+        if body.recurrence_frequency == "weekly" and body.recurrence_weekday is None:
+            raise HTTPException(status_code=422, detail="Choose the weekday for the weekly recurring topic.")
     multifamily_category_id = ""
     if is_multifamily:
         category_id = (body.category_id or body.category_key or "").strip().casefold()
@@ -703,6 +718,28 @@ def create_topic(
             description=topic.description,
         )
     stored = service.list_attachments_for_topics([topic.id])
+    if is_multifamily and body.is_recurring:
+        from app.services.recurring_topic_service import InvalidRecurrence, RecurringTopicService
+
+        try:
+            RecurringTopicService(db).create_from_topic(
+                client_id=actor.client_id,
+                source_topic_id=topic.id,
+                title=topic.title,
+                description=topic.description,
+                category_id=multifamily_category_id,
+                attachment_name=topic.attachment_name,
+                attachments=[
+                    {"kind": item.kind, "name": item.name, "url": item.url}
+                    for item in stored
+                ],
+                due_date=topic.due_date,
+                frequency=body.recurrence_frequency,
+                weekday=body.recurrence_weekday,
+                created_by_user_id=actor.user_id,
+            )
+        except InvalidRecurrence as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
     actor_user = SqlAccessRepository(db).get_user(actor.user_id)
     try:
         notify_topic_created(
