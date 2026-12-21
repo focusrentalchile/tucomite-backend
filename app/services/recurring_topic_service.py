@@ -74,7 +74,7 @@ def _attachments(raw: str | None) -> list[dict[str, str]]:
 def serialize_recurring_topic(row: RecurringTopicModel) -> dict:
     """API payload for one recurring topic."""
     return {
-        "recurring_topic_id": row.recurring_topic_id,
+        "recurring_id": row.recurring_id,
         "source_topic_id": row.source_topic_id,
         "title": row.title,
         "description": row.description,
@@ -150,7 +150,6 @@ class RecurringTopicService:
         ]
         now = _now()
         row = RecurringTopicModel(
-            recurring_topic_id=str(uuid.uuid4()),
             client_id=client_id,
             source_topic_id=source_topic_id,
             title=title.strip(),
@@ -180,7 +179,7 @@ class RecurringTopicService:
 
     def update(
         self,
-        recurring_topic_id: str,
+        recurring_id: int,
         *,
         client_id: str,
         title: str,
@@ -194,7 +193,7 @@ class RecurringTopicService:
         today: date | None = None,
     ) -> dict:
         """Update future copies of one recurring topic."""
-        row = self._owned(recurring_topic_id, client_id)
+        row = self._owned(recurring_id, client_id)
         cleaned_frequency = (frequency or "").strip().casefold()
         if cleaned_frequency not in FREQUENCIES:
             raise InvalidRecurrence("Recurrence frequency is required.")
@@ -259,13 +258,13 @@ class RecurringTopicService:
         self._session.flush()
         return serialize_recurring_topic(row)
 
-    def delete(self, recurring_topic_id: str, *, client_id: str) -> None:
+    def delete(self, recurring_id: int, *, client_id: str) -> None:
         """Stop a recurring topic. Topics already created stay on the board."""
-        row = self._owned(recurring_topic_id, client_id)
+        row = self._owned(recurring_id, client_id)
         self._repository.soft_delete(row, _now())
 
-    def _owned(self, recurring_topic_id: str, client_id: str) -> RecurringTopicModel:
-        row = self._repository.get(recurring_topic_id)
+    def _owned(self, recurring_id: int, client_id: str) -> RecurringTopicModel:
+        row = self._repository.get(recurring_id)
         if row is None or row.client_id != client_id:
             raise RecurringTopicNotFound()
         return row
@@ -278,14 +277,14 @@ class RecurringTopicService:
             generated_for_rule = 0
             while row.next_run_on <= current and generated_for_rule < MAX_CATCH_UP:
                 occurrence = row.next_run_on
-                if not self._repository.occurrence_exists(row.recurring_topic_id, occurrence):
+                if not self._repository.occurrence_exists(row.recurring_id, occurrence):
                     topic_id = self._create_copy(row, occurrence)
                     if topic_id is None:
                         break
                     self._repository.add_occurrence(
                         RecurringTopicOccurrenceModel(
                             id=str(uuid.uuid4()),
-                            recurring_topic_id=row.recurring_topic_id,
+                            recurring_id=row.recurring_id,
                             occurrence_date=occurrence,
                             topic_id=topic_id,
                             created_at=_now(),
@@ -345,7 +344,7 @@ class RecurringTopicService:
         except Exception:
             logger.exception(
                 "Recurring topic %s could not create occurrence %s",
-                row.recurring_topic_id,
+                row.recurring_id,
                 occurrence,
             )
             return None

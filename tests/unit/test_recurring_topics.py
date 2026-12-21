@@ -37,8 +37,9 @@ def test_daily_and_monthly_occurrences() -> None:
 
 
 @pytest.fixture()
-def session():
-    engine = create_engine("sqlite://")
+def session(tmp_path):
+    # File database: attachment checks inspect the schema on a second connection.
+    engine = create_engine(f"sqlite:///{tmp_path / 'recurring.db'}")
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine)
     db = factory()
@@ -101,7 +102,7 @@ def test_edit_and_delete_recurring_topic(session) -> None:
         today=date(2026, 12, 21),
     )
     updated = service.update(
-        rule.recurring_topic_id,
+        rule.recurring_id,
         client_id="building-1",
         title="Cobranza mensual",
         description="Recordatorio actualizado",
@@ -113,10 +114,14 @@ def test_edit_and_delete_recurring_topic(session) -> None:
         attachments=None,
         today=date(2026, 12, 21),
     )
+    assert isinstance(rule.recurring_id, int)
+    assert rule.recurring_id >= 1
+    assert updated["recurring_id"] == rule.recurring_id
+    assert "recurring_topic_id" not in updated
     assert updated["title"] == "Cobranza mensual"
     assert updated["frequency"] == "weekly"
     assert updated["weekday"] == 2
 
-    service.delete(rule.recurring_topic_id, client_id="building-1")
+    service.delete(rule.recurring_id, client_id="building-1")
     assert service.list_for_client("building-1") == []
     assert service.generate_due(today=date(2027, 1, 10)) == 0

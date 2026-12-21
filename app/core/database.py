@@ -631,6 +631,7 @@ def init_database() -> None:
         from app.repositories.management_repository import ensure_management_schema
 
         ensure_management_schema(connection)
+        _migrate_recurring_id(connection)
         projects_exist = connection.execute(
             text(
                 "SELECT COUNT(*) FROM information_schema.TABLES "
@@ -996,6 +997,135 @@ def init_database() -> None:
         raise
     finally:
         session.close()
+
+
+def _column_exists(connection, table_name: str, column_name: str) -> bool:
+    return bool(
+        connection.execute(
+            text(
+                "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                "WHERE TABLE_SCHEMA = DATABASE() "
+                "AND TABLE_NAME = :table_name AND COLUMN_NAME = :column_name"
+            ),
+            {"table_name": table_name, "column_name": column_name},
+        ).scalar()
+    )
+
+
+def _table_exists(connection, table_name: str) -> bool:
+    return bool(
+        connection.execute(
+            text(
+                "SELECT COUNT(*) FROM information_schema.TABLES "
+                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table_name"
+            ),
+            {"table_name": table_name},
+        ).scalar()
+    )
+
+
+def _migrate_recurring_id(connection) -> None:
+    """Replace the UUID recurring_topic_id with numeric recurring_id."""
+    if not _table_exists(connection, "recurring_topics"):
+        return
+    if not _column_exists(connection, "recurring_topics", "recurring_topic_id"):
+        return
+    if not _column_exists(connection, "recurring_topics", "recurring_id"):
+        connection.execute(
+            text("ALTER TABLE `recurring_topics` ADD COLUMN `recurring_id` INT NULL"),
+        )
+    connection.execute(
+        text(
+            "SET @recurring_number := "
+            "(SELECT COALESCE(MAX(`recurring_id`), 0) FROM `recurring_topics`)"
+        ),
+    )
+    connection.execute(
+        text(
+            "UPDATE `recurring_topics` "
+            "SET `recurring_id` = (@recurring_number := @recurring_number + 1) "
+            "WHERE `recurring_id` IS NULL "
+            "ORDER BY `created_at`, `recurring_topic_id`"
+        ),
+    )
+
+    occurrences_exist = _table_exists(connection, "recurring_topic_occurrences")
+    if occurrences_exist and _column_exists(
+        connection,
+        "recurring_topic_occurrences",
+        "recurring_topic_id",
+    ):
+        if not _column_exists(connection, "recurring_topic_occurrences", "recurring_id"):
+            connection.execute(
+                text("ALTER TABLE `recurring_topic_occurrences` ADD COLUMN `recurring_id` INT NULL"),
+            )
+        connection.execute(
+            text(
+                "UPDATE `recurring_topic_occurrences` o "
+                "INNER JOIN `recurring_topics` t "
+                "ON t.`recurring_topic_id` = o.`recurring_topic_id` "
+                "SET o.`recurring_id` = t.`recurring_id`"
+            ),
+        )
+        unique_exists = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM information_schema.STATISTICS "
+                "WHERE TABLE_SCHEMA = DATABASE() "
+                "AND TABLE_NAME = 'recurring_topic_occurrences' "
+                "AND INDEX_NAME = 'uq_recurring_topic_occurrence'"
+            ),
+        ).scalar()
+        if unique_exists:
+            connection.execute(
+                text(
+                    "ALTER TABLE `recurring_topic_occurrences` "
+                    "DROP INDEX `uq_recurring_topic_occurrence`"
+                ),
+            )
+        index_exists = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM information_schema.STATISTICS "
+                "WHERE TABLE_SCHEMA = DATABASE() "
+                "AND TABLE_NAME = 'recurring_topic_occurrences' "
+                "AND COLUMN_NAME = 'recurring_topic_id' "
+                "AND INDEX_NAME <> 'PRIMARY'"
+            ),
+        ).scalar()
+        if index_exists:
+            indexes = connection.execute(
+                text(
+                    "SELECT DISTINCT INDEX_NAME FROM information_schema.STATISTICS "
+                    "WHERE TABLE_SCHEMA = DATABASE() "
+                    "AND TABLE_NAME = 'recurring_topic_occurrences' "
+                    "AND COLUMN_NAME = 'recurring_topic_id' "
+                    "AND INDEX_NAME <> 'PRIMARY'"
+                ),
+            ).scalars().all()
+            for index_name in indexes:
+                connection.execute(
+                    text(f"ALTER TABLE `recurring_topic_occurrences` DROP INDEX `{index_name}`"),
+                )
+        connection.execute(
+            text("ALTER TABLE `recurring_topic_occurrences` DROP COLUMN `recurring_topic_id`"),
+        )
+        connection.execute(
+            text(
+                "ALTER TABLE `recurring_topic_occurrences` "
+                "MODIFY COLUMN `recurring_id` INT NOT NULL, "
+                "ADD INDEX `ix_recurring_topic_occurrences_recurring_id` (`recurring_id`), "
+                "ADD UNIQUE KEY `uq_recurring_topic_occurrence` (`recurring_id`, `occurrence_date`)"
+            ),
+        )
+
+    connection.execute(text("ALTER TABLE `recurring_topics` DROP PRIMARY KEY"))
+    connection.execute(text("ALTER TABLE `recurring_topics` DROP COLUMN `recurring_topic_id`"))
+    connection.execute(
+        text(
+            "ALTER TABLE `recurring_topics` "
+            "MODIFY COLUMN `recurring_id` INT NOT NULL AUTO_INCREMENT, "
+            "ADD PRIMARY KEY (`recurring_id`)"
+        ),
+    )
 
 
 def get_db():

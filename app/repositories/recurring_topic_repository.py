@@ -22,9 +22,9 @@ class SqlRecurringTopicRepository:
         self._session.flush()
         return row
 
-    def get(self, recurring_topic_id: str) -> RecurringTopicModel | None:
+    def get(self, recurring_id: int) -> RecurringTopicModel | None:
         """Return one active recurring topic."""
-        row = self._session.get(RecurringTopicModel, recurring_topic_id)
+        row = self._session.get(RecurringTopicModel, recurring_id)
         if row is None or row.deleted_at is not None:
             return None
         return row
@@ -56,11 +56,11 @@ class SqlRecurringTopicRepository:
             ).all(),
         )
 
-    def occurrence_exists(self, recurring_topic_id: str, occurrence_date: date) -> bool:
+    def occurrence_exists(self, recurring_id: int, occurrence_date: date) -> bool:
         """True when this scheduled date already produced a topic."""
         found = self._session.scalar(
             select(RecurringTopicOccurrenceModel.id).where(
-                RecurringTopicOccurrenceModel.recurring_topic_id == recurring_topic_id,
+                RecurringTopicOccurrenceModel.recurring_id == recurring_id,
                 RecurringTopicOccurrenceModel.occurrence_date == occurrence_date,
             ),
         )

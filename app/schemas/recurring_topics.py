@@ -23,7 +23,7 @@ class RecurringTopicUpdateRequest(BaseModel):
 class RecurringTopicResponse(BaseModel):
     """One recurring topic template shown in the multifamily table."""
 
-    recurring_topic_id: str
+    recurring_id: int
     source_topic_id: str | None = None
     title: str
     description: str

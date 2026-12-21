@@ -14,7 +14,7 @@ class RecurringTopicModel(Base):
 
     __tablename__ = "recurring_topics"
 
-    recurring_topic_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    recurring_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     client_id: Mapped[str] = mapped_column(String(36), index=True)
     source_topic_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     title: Mapped[str] = mapped_column(String(160))
@@ -45,14 +45,14 @@ class RecurringTopicOccurrenceModel(Base):
     __tablename__ = "recurring_topic_occurrences"
     __table_args__ = (
         UniqueConstraint(
-            "recurring_topic_id",
+            "recurring_id",
             "occurrence_date",
             name="uq_recurring_topic_occurrence",
         ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    recurring_topic_id: Mapped[str] = mapped_column(String(36), index=True)
+    recurring_id: Mapped[int] = mapped_column(Integer, index=True)
     occurrence_date: Mapped[date] = mapped_column(Date)
     topic_id: Mapped[str] = mapped_column(String(36))
     created_at: Mapped[datetime] = mapped_column(DateTime)

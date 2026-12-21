@@ -47,9 +47,9 @@ def list_recurring_topics(
     return RecurringTopicListResponse(items=items)
 
 
-@router.patch("/recurring-topics/{recurring_topic_id}", response_model=RecurringTopicResponse)
+@router.patch("/recurring-topics/{recurring_id}", response_model=RecurringTopicResponse)
 def update_recurring_topic(
-    recurring_topic_id: str,
+    recurring_id: int,
     body: RecurringTopicUpdateRequest,
     actor: Actor = Depends(require_permission("matters", "create")),
     db: Session = Depends(get_db),
@@ -58,7 +58,7 @@ def update_recurring_topic(
     client_id = _multifamily_client_id(actor, db)
     try:
         item = RecurringTopicService(db).update(
-            recurring_topic_id,
+            recurring_id,
             client_id=client_id,
             title=body.title,
             description=body.description,
@@ -80,16 +80,16 @@ def update_recurring_topic(
     return RecurringTopicResponse(**item)
 
 
-@router.delete("/recurring-topics/{recurring_topic_id}", status_code=204, response_class=Response)
+@router.delete("/recurring-topics/{recurring_id}", status_code=204, response_class=Response)
 def delete_recurring_topic(
-    recurring_topic_id: str,
+    recurring_id: int,
     actor: Actor = Depends(require_permission("matters", "create")),
     db: Session = Depends(get_db),
 ) -> Response:
     """Delete a recurring topic so it stops creating new copies."""
     client_id = _multifamily_client_id(actor, db)
     try:
-        RecurringTopicService(db).delete(recurring_topic_id, client_id=client_id)
+        RecurringTopicService(db).delete(recurring_id, client_id=client_id)
     except RecurringTopicNotFound as error:
         raise HTTPException(status_code=404, detail="Recurring topic not found.") from error
     return Response(status_code=204)
