@@ -274,6 +274,81 @@ def purge_client_dependencies(session: Session, client_id: str) -> None:
     session.flush()
 
 
+def purge_foreign_key_references(
+    session: Session,
+    table: str,
+    column: str,
+    values: list[str],
+    *,
+    _visited: set[tuple[str, str]] | None = None,
+    _depth: int = 0,
+) -> None:
+    """Delete every MySQL row that references ``table.column IN values``, recursively.
+
+    Reads the live schema from information_schema so legacy or new tables that the
+    ORM purge does not know about can never block deleting a client.
+    """
+    if not values or session.get_bind().dialect.name != "mysql" or _depth > 6:
+        return
+    from sqlalchemy import bindparam
+
+    visited = _visited if _visited is not None else set()
+    references = session.execute(
+        text(
+            """
+            SELECT TABLE_NAME, COLUMN_NAME
+            FROM information_schema.KEY_COLUMN_USAGE
+            WHERE REFERENCED_TABLE_SCHEMA = DATABASE()
+              AND REFERENCED_TABLE_NAME = :table
+              AND REFERENCED_COLUMN_NAME = :column
+            """
+        ),
+        {"table": table, "column": column},
+    ).all()
+    values_param = bindparam("values", expanding=True)
+    for child_table, child_column in references:
+        key = (child_table, child_column)
+        if key in visited or child_table == table:
+            continue
+        visited.add(key)
+        primary = session.execute(
+            text(
+                """
+                SELECT COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = :table
+                  AND CONSTRAINT_NAME = 'PRIMARY'
+                ORDER BY ORDINAL_POSITION
+                """
+            ),
+            {"table": child_table},
+        ).scalars().all()
+        if len(primary) == 1:
+            child_ids = [
+                str(item)
+                for item in session.execute(
+                    text(
+                        f"SELECT `{primary[0]}` FROM `{child_table}` WHERE `{child_column}` IN :values"
+                    ).bindparams(values_param),
+                    {"values": values},
+                ).scalars().all()
+            ]
+            purge_foreign_key_references(
+                session,
+                child_table,
+                primary[0],
+                child_ids,
+                _visited=visited,
+                _depth=_depth + 1,
+            )
+        session.execute(
+            text(f"DELETE FROM `{child_table}` WHERE `{child_column}` IN :values").bindparams(
+                values_param,
+            ),
+            {"values": values},
+        )
+
+
 def purge_orphaned_client_users(session: Session) -> int:
     """Delete building users whose client_id no longer exists in clients."""
     from app.models.access import ClientModel, RoleModel

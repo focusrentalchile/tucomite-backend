@@ -291,9 +291,16 @@ class ClientService:
                 self._access.save_user(replace(user, period_id=None))
         session = getattr(self._clients, "_session", None)
         if session is not None:
-            from app.repositories.client_purge import purge_client_dependencies
+            from app.repositories.client_purge import (
+                purge_client_dependencies,
+                purge_foreign_key_references,
+            )
 
             purge_client_dependencies(session, client_id)
+            user_ids = [user.id for user in self._access.list_users() if user.client_id == client_id]
+            purge_foreign_key_references(session, "users", "id", user_ids)
+            purge_foreign_key_references(session, "clients", "id", [client_id])
+            session.flush()
         deleted_ids: set[str] = set()
         for user in self._access.list_users():
             if user.client_id == client_id:

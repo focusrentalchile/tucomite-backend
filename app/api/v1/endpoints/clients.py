@@ -1,5 +1,7 @@
 """Platform client endpoints for the super admin."""
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
@@ -27,6 +29,7 @@ from app.services.client_service import (
 from app.services.onboarding_email import send_client_activation_email, send_role_invite_email
 
 router = APIRouter(prefix="/clients", tags=["clients"])
+logger = logging.getLogger(__name__)
 
 
 def _client_response(
@@ -266,9 +269,16 @@ def delete_client(
         raise HTTPException(status_code=404, detail="Client not found.") from None
     except IntegrityError as error:
         # Ensure a failed purge never leaves a half-deleted client committed.
+        logger.exception("Client delete blocked by related rows: %s", client_id)
         raise HTTPException(
             status_code=409,
             detail="No se pudo eliminar el cliente porque aún tiene datos relacionados.",
+        ) from error
+    except Exception as error:
+        logger.exception("Client delete failed: %s", client_id)
+        raise HTTPException(
+            status_code=409,
+            detail=f"No se pudo eliminar el cliente: {type(error).__name__}.",
         ) from error
     return Response(status_code=204)
 
