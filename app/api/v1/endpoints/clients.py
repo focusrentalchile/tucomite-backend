@@ -270,9 +270,10 @@ def delete_client(
     except IntegrityError as error:
         # Ensure a failed purge never leaves a half-deleted client committed.
         logger.exception("Client delete blocked by related rows: %s", client_id)
+        cause = str(getattr(error, "orig", error))[:240]
         raise HTTPException(
             status_code=409,
-            detail="No se pudo eliminar el cliente porque aún tiene datos relacionados.",
+            detail=f"No se pudo eliminar el cliente porque aún tiene datos relacionados ({cause}).",
         ) from error
     except Exception as error:
         logger.exception("Client delete failed: %s", client_id)

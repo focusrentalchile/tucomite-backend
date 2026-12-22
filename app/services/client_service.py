@@ -296,8 +296,20 @@ class ClientService:
                 purge_foreign_key_references,
             )
 
-            purge_client_dependencies(session, client_id)
             user_ids = [user.id for user in self._access.list_users() if user.client_id == client_id]
+            if client.admin_user_id and client.admin_user_id not in user_ids:
+                admin = self._access.get_user(client.admin_user_id)
+                role = self._access.get_role(admin.role_id) if admin is not None else None
+                used_elsewhere = any(
+                    other.id != client_id and other.admin_user_id == client.admin_user_id
+                    for other in self._clients.list_clients()
+                )
+                if admin is not None and (role is None or not role.system) and not used_elsewhere:
+                    user_ids.append(admin.id)
+            purge_foreign_key_references(session, "users", "id", user_ids)
+            purge_foreign_key_references(session, "clients", "id", [client_id])
+            session.flush()
+            purge_client_dependencies(session, client_id)
             purge_foreign_key_references(session, "users", "id", user_ids)
             purge_foreign_key_references(session, "clients", "id", [client_id])
             session.flush()
