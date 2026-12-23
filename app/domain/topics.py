@@ -90,6 +90,8 @@ class TopicRecord:
     status_entered_at: str | None = None
     # Soft delete (passive archive). Hidden from boards when set.
     deleted_at: str | None = None
+    # Multifamily subcategory inside category_key.
+    subcategory_id: str | None = None
 
 
 @dataclass(frozen=True)

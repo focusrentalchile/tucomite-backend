@@ -185,6 +185,7 @@ class SqlTopicRepository:
                 title=topic.title,
                 description=topic.description,
                 category_key=topic.category_key,
+                subcategory_id=topic.subcategory_id,
                 attachment_name=topic.attachment_name,
                 decision=topic.decision,
                 vote_type=topic.vote_type or VOTE_TYPE_YES_NO,
@@ -246,6 +247,7 @@ class SqlTopicRepository:
         row.title = topic.title
         row.description = topic.description
         row.category_key = topic.category_key
+        row.subcategory_id = topic.subcategory_id
         row.attachment_name = topic.attachment_name
         row.decision = topic.decision
         if hasattr(row, "vote_type"):
@@ -653,6 +655,7 @@ class SqlTopicRepository:
             status_entered_at=_to_utc_iso(getattr(row, "status_entered_at", None))
             or (row.created_at.isoformat() if getattr(row, "created_at", None) else None),
             deleted_at=_to_utc_iso(getattr(row, "deleted_at", None)),
+            subcategory_id=getattr(row, "subcategory_id", None),
         )
 
     def _options_json(self, options: tuple[TopicVoteOptionRecord, ...]) -> str:

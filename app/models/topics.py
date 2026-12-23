@@ -37,6 +37,7 @@ class TopicModel(Base):
     title: Mapped[str] = mapped_column(String(160))
     description: Mapped[str] = mapped_column(String(500))
     category_key: Mapped[str] = mapped_column(String(64))
+    subcategory_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     attachment_name: Mapped[str] = mapped_column(String(255), default="")
     decision: Mapped[str] = mapped_column(String(500))
     vote_type: Mapped[str] = mapped_column(String(16), default="yes_no")

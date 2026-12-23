@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from app.domain.multifamily_topics import MULTIFAMILY_TOPIC_CATEGORY_IDS
+from app.domain.multifamily_topics import is_multifamily_topic_category
 from app.domain.recurring_topics import (
     FREQUENCIES,
     MAX_CATCH_UP,
@@ -129,7 +129,7 @@ class RecurringTopicService:
         if cleaned_frequency not in FREQUENCIES:
             raise InvalidRecurrence("Recurrence frequency is required.")
         category = (category_id or "").strip().casefold()
-        if category not in MULTIFAMILY_TOPIC_CATEGORY_IDS:
+        if not is_multifamily_topic_category(category):
             raise InvalidRecurrence("Invalid multifamily category.")
         current = today or chile_today()
         try:
@@ -217,7 +217,7 @@ class RecurringTopicService:
         if cleaned_frequency not in FREQUENCIES:
             raise InvalidRecurrence("Recurrence frequency is required.")
         category = (category_id or "").strip().casefold()
-        if category not in MULTIFAMILY_TOPIC_CATEGORY_IDS:
+        if not is_multifamily_topic_category(category):
             raise InvalidRecurrence("Invalid multifamily category.")
         if not title.strip() or not description.strip():
             raise InvalidRecurrence("Title and description are required.")

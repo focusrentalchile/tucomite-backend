@@ -175,6 +175,24 @@ def _attachment_response(attachment: TopicAttachmentRecord) -> TopicAttachmentRe
     )
 
 
+def _validated_multifamily_category(
+    db: Session,
+    client_id: str,
+    category_id: str,
+    subcategory_id: str | None,
+) -> str | None:
+    """Check the category and optional subcategory belong to the building; return the subcategory."""
+    from app.services.topic_category_service import TopicCategoryService
+
+    categories = TopicCategoryService(db)
+    if not client_id or not categories.is_active_category(client_id, category_id):
+        raise HTTPException(status_code=422, detail="Choose one of the building categories.")
+    cleaned = (subcategory_id or "").strip() or None
+    if cleaned and not categories.subcategory_matches(client_id, category_id, cleaned):
+        raise HTTPException(status_code=422, detail="The subcategory does not belong to the category.")
+    return cleaned
+
+
 def _topic_response(
     topic: TopicRecord,
     votes: list[TopicVoteRecord],
@@ -208,6 +226,7 @@ def _topic_response(
         description=topic.description,
         category_key=topic.category_key,
         category_id=category_id,
+        subcategory_id=topic.subcategory_id,
         attachment_name=topic.attachment_name,
         decision=topic.decision,
         status_id=topic.status_id,
@@ -608,10 +627,7 @@ def create_topic(
     """
     if not actor.client_id:
         raise HTTPException(status_code=422, detail="Building context is required.")
-    from app.domain.multifamily_topics import (
-        MULTIFAMILY_TOPIC_CATEGORY_IDS,
-        is_multifamily_topic_category,
-    )
+    from app.domain.multifamily_topics import is_multifamily_topic_category
     from app.domain.topics import DOING_STATUS_ID, WAITING_STATUS_ID
     from app.repositories.client_repository import SqlClientRepository
     from app.services.approval_service import ApprovalService, get_approval_service
@@ -635,13 +651,15 @@ def create_topic(
         if body.recurrence_frequency == "weekly" and body.recurrence_weekday is None:
             raise HTTPException(status_code=422, detail="Choose the weekday for the weekly recurring topic.")
     multifamily_category_id = ""
+    subcategory_id: str | None = None
     if is_multifamily:
         category_id = (body.category_id or body.category_key or "").strip().casefold()
-        if category_id not in MULTIFAMILY_TOPIC_CATEGORY_IDS:
-            raise HTTPException(
-                status_code=422,
-                detail="Multifamily category_id must be price, expense, collection, rotation, or maintenance.",
-            )
+        subcategory_id = _validated_multifamily_category(
+            db,
+            actor.client_id,
+            category_id,
+            body.subcategory_id,
+        )
         due_date = (body.due_date or "").strip() or None
         if due_date is not None:
             try:
@@ -709,6 +727,7 @@ def create_topic(
             if is_multifamily
             else None,
             due_date=due_date,
+            subcategory_id=subcategory_id,
         )
     except InvalidVoteOptions as error:
         raise HTTPException(
@@ -781,10 +800,7 @@ def update_topic(
 
     Multifamily edits return the Tema to Esperando decisión and re-queue Owner approval.
     """
-    from app.domain.multifamily_topics import (
-        MULTIFAMILY_TOPIC_CATEGORY_IDS,
-        is_multifamily_topic_category,
-    )
+    from app.domain.multifamily_topics import is_multifamily_topic_category
     from app.repositories.client_repository import SqlClientRepository
     from app.repositories.topic_repository import SqlTopicRepository
     from app.services.approval_service import InvalidApprovalCategory, get_approval_service
@@ -799,13 +815,16 @@ def update_topic(
         (building and (building.client_type or "").casefold() == "multifamily")
         or (previous is not None and is_multifamily_topic_category(previous.category_key))
     )
+    subcategory_id: str | None = None
     if is_multifamily:
         category_key = (body.category_id or body.category_key or "").strip().casefold()
-        if category_key not in MULTIFAMILY_TOPIC_CATEGORY_IDS:
-            raise HTTPException(
-                status_code=422,
-                detail="Multifamily category_id must be price, expense, collection, rotation, or maintenance.",
-            )
+        topic_client_id = actor.client_id or (previous.client_id if previous else None) or ""
+        subcategory_id = _validated_multifamily_category(
+            db,
+            topic_client_id,
+            category_key,
+            body.subcategory_id,
+        )
         if body.due_date is None and previous is not None:
             due_date = previous.due_date
         else:
@@ -852,6 +871,7 @@ def update_topic(
             vote_options=vote_options,
             due_date=due_date,
             requires_voting=requires_voting,
+            subcategory_id=subcategory_id,
         )
     except TopicNotFound as error:
         raise HTTPException(status_code=404, detail="Topic not found.") from error
@@ -874,7 +894,7 @@ def update_topic(
         except InvalidApprovalCategory as error:
             raise HTTPException(
                 status_code=422,
-                detail="Multifamily category_id must be price, expense, collection, rotation, or maintenance.",
+                detail="Choose one of the building categories.",
             ) from error
 
     votes = service.list_votes_for_topics([topic.id])

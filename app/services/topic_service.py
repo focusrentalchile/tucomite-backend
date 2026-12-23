@@ -291,6 +291,7 @@ class TopicService:
         requires_voting: bool = True,
         status_id: int | None = None,
         due_date: str | None = None,
+        subcategory_id: str | None = None,
     ) -> TopicRecord:
         """Store a topic.
 
@@ -337,6 +338,7 @@ class TopicService:
             voting_starts_at=window_starts,
             voting_ends_at=window_ends,
             due_date=topic_due,
+            subcategory_id=(subcategory_id or "").strip() or None,
         )
         self._repository.add_topic(topic)
         self._repository.replace_attachments(topic.id, self._normalize_attachments(topic.id, attachments))
@@ -357,6 +359,7 @@ class TopicService:
         *,
         due_date: str | None = None,
         requires_voting: bool = True,
+        subcategory_id: str | None = None,
     ) -> TopicRecord:
         """Update the editable fields of one topic."""
         if priority_id not in PRIORITY_IDS:
@@ -385,6 +388,7 @@ class TopicService:
             vote_type=normalized_type,
             vote_options=options,
             due_date=next_due,
+            subcategory_id=(subcategory_id or "").strip() or None,
         )
         self._repository.save_topic(topic)
         if attachments is not None:

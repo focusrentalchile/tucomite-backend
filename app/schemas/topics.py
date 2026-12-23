@@ -33,6 +33,8 @@ class CreateTopicRequest(BaseModel):
     category_key: str = Field(default="", max_length=64)
     # Multifamily catalog id: price | expense | collection | rotation.
     category_id: str = Field(default="", max_length=64)
+    # Multifamily only: optional subcategory inside category_id.
+    subcategory_id: str | None = Field(default=None, max_length=36)
     attachment_name: str = Field(default="", max_length=255)
     # Required for residential voting topics; ignored for multifamily.
     decision: str = Field(default="", max_length=500)
@@ -63,6 +65,8 @@ class UpdateTopicRequest(BaseModel):
     category_key: str = Field(default="", max_length=64)
     # Multifamily catalog id when category_key is empty.
     category_id: str = Field(default="", max_length=64)
+    # Multifamily only: optional subcategory inside category_id.
+    subcategory_id: str | None = Field(default=None, max_length=36)
     attachment_name: str = Field(default="", max_length=255)
     # Required for residential; empty for multifamily (no voting question).
     decision: str = Field(default="", max_length=500)
@@ -185,6 +189,7 @@ class TopicResponse(BaseModel):
     category_key: str
     # Same value as category_key; preferred name for multifamily clients.
     category_id: str = ""
+    subcategory_id: str | None = None
     attachment_name: str
     decision: str
     status_id: int

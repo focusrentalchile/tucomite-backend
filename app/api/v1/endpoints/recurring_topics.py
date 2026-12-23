@@ -20,6 +20,7 @@ from app.services.recurring_topic_service import (
     RecurringTopicNotFound,
     RecurringTopicService,
 )
+from app.services.topic_category_service import TopicCategoryService
 
 router = APIRouter(tags=["recurring-topics"])
 
@@ -56,6 +57,8 @@ def update_recurring_topic(
 ) -> RecurringTopicResponse:
     """Edit the content and periodicity of future copies."""
     client_id = _multifamily_client_id(actor, db)
+    if not TopicCategoryService(db).is_active_category(client_id, body.category_id):
+        raise HTTPException(status_code=422, detail="Choose one of the building categories.")
     try:
         item = RecurringTopicService(db).update(
             recurring_id,

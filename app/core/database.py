@@ -61,6 +61,7 @@ def init_database() -> None:
     from app.models import approvals as approval_models  # noqa: F401
     from app.models import recurring_topics as recurring_topic_models  # noqa: F401
     from app.models import topics as topic_models  # noqa: F401
+    from app.models import topic_categories as topic_category_models  # noqa: F401
     from app.models import agreements as agreement_models  # noqa: F401 — required for create_all
     from app.models import client_settings as client_settings_models  # noqa: F401
     from app.models import client_types as client_types_models  # noqa: F401
@@ -439,6 +440,10 @@ def init_database() -> None:
                 (
                     "deleted_at",
                     "ALTER TABLE `topics` ADD COLUMN `deleted_at` DATETIME NULL",
+                ),
+                (
+                    "subcategory_id",
+                    "ALTER TABLE `topics` ADD COLUMN `subcategory_id` VARCHAR(36) NULL",
                 ),
             ):
                 has_column = connection.execute(

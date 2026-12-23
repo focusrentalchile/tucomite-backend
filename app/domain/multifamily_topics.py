@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 from app.models.approval_categories import (
     COLLECTION_APPROVAL_CATEGORY_ID,
     EXPENSE_APPROVAL_CATEGORY_ID,
@@ -26,6 +28,23 @@ MULTIFAMILY_ONLY_CATEGORY_IDS: frozenset[str] = MULTIFAMILY_TOPIC_CATEGORY_IDS -
 }
 
 
+# Building-defined categories use "mf_" + 32 hex chars so they fit approvals.category_id (36).
+CUSTOM_CATEGORY_PREFIX = "mf_"
+_CUSTOM_CATEGORY_LENGTH = len(CUSTOM_CATEGORY_PREFIX) + 32
+
+
+def new_custom_category_id() -> str:
+    """Return a fresh id for a building-defined multifamily category."""
+    return f"{CUSTOM_CATEGORY_PREFIX}{uuid.uuid4().hex}"
+
+
+def is_custom_multifamily_category(category_id: str) -> bool:
+    """True when the id has the shape of a building-defined category."""
+    cleaned = (category_id or "").strip().casefold()
+    return cleaned.startswith(CUSTOM_CATEGORY_PREFIX) and len(cleaned) == _CUSTOM_CATEGORY_LENGTH
+
+
 def is_multifamily_topic_category(category_id: str) -> bool:
-    """True when the id is Precio, Gasto, Cobranza, Rotación, or Mantención."""
-    return (category_id or "").strip().casefold() in MULTIFAMILY_TOPIC_CATEGORY_IDS
+    """True for Precio, Gasto, Cobranza, Rotación, Mantención, or a building-defined category."""
+    cleaned = (category_id or "").strip().casefold()
+    return cleaned in MULTIFAMILY_TOPIC_CATEGORY_IDS or is_custom_multifamily_category(cleaned)

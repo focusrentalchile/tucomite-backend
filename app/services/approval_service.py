@@ -12,7 +12,7 @@ from app.domain.approvals import (
     APPROVAL_STATUS_REJECTED,
     ApprovalRecord,
 )
-from app.domain.multifamily_topics import MULTIFAMILY_TOPIC_CATEGORY_IDS
+from app.domain.multifamily_topics import is_multifamily_topic_category
 from app.domain.topics import CLOSED_STATUS_ID, DOING_STATUS_ID, WAITING_STATUS_ID
 from app.repositories.approval_repository import ApprovalRepository, SqlApprovalRepository
 from app.repositories.topic_repository import TopicRepository
@@ -68,7 +68,7 @@ class ApprovalService:
         accepted instead of pending.
         """
         cleaned_category = category_id.strip().casefold()
-        if cleaned_category not in MULTIFAMILY_TOPIC_CATEGORY_IDS:
+        if not is_multifamily_topic_category(cleaned_category):
             raise InvalidApprovalCategory()
         return self._repository.add(
             ApprovalRecord(
@@ -95,7 +95,7 @@ class ApprovalService:
     ) -> ApprovalRecord:
         """After a Tema edit: keep or create a pending owner approval and move to Esperando decisión."""
         cleaned_category = category_id.strip().casefold()
-        if cleaned_category not in MULTIFAMILY_TOPIC_CATEGORY_IDS:
+        if not is_multifamily_topic_category(cleaned_category):
             raise InvalidApprovalCategory()
         cleaned_topic = topic_id.strip()
         cleaned_client = client_id.strip()

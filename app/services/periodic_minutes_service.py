@@ -37,6 +37,7 @@ from app.services.multifamily_notices import (
     multifamily_recipients,
     send_notice_emails,
 )
+from app.services.topic_category_service import TopicCategoryService
 from app.services.periodic_minutes_pdf_service import (
     MinutesDecisionLine,
     MinutesTopicLine,
@@ -301,6 +302,7 @@ class PeriodicMinutesService:
         decisions = self._decisions(client.id, start, end)
         approved = sum(1 for item in decisions if item.status == "approved")
         rejected = sum(1 for item in decisions if item.status == "rejected")
+        labels = {**CATEGORY_LABELS, **TopicCategoryService(self._session).names_for_client(client.id)}
         last_day = date.fromordinal(end.toordinal() - 1)
         counts = [
             ("Temas registrados", len(created)),
@@ -320,8 +322,8 @@ class PeriodicMinutesService:
             period_range=f"{_fmt(start)} al {_fmt(last_day)}",
             issued_on=_fmt(issued_on),
             counts=counts,
-            topics_created=[self._topic_line(topic) for topic in created],
-            topics_closed=[self._topic_line(topic) for topic in closed],
+            topics_created=[self._topic_line(topic, labels) for topic in created],
+            topics_closed=[self._topic_line(topic, labels) for topic in closed],
             decisions=[
                 MinutesDecisionLine(
                     title=item.title,
@@ -354,10 +356,10 @@ class PeriodicMinutesService:
         self._notify(client.id, title=title, code=code)
         return row
 
-    def _topic_line(self, topic: TopicModel) -> MinutesTopicLine:
+    def _topic_line(self, topic: TopicModel, labels: dict[str, str]) -> MinutesTopicLine:
         return MinutesTopicLine(
             title=topic.title,
-            category=CATEGORY_LABELS.get(topic.category_key, topic.category_key or "—"),
+            category=labels.get(topic.category_key, topic.category_key or "—"),
             status=STATUS_LABELS.get(topic.status_id, "—"),
             due_date=_fmt(topic.due_date),
         )

@@ -31,6 +31,7 @@ from app.api.v1.endpoints import (
     reports,
     seo,
     support,
+    topic_categories,
     topics,
 )
 
@@ -62,6 +63,7 @@ api_router.include_router(invitations.router)
 api_router.include_router(approvals.router)
 api_router.include_router(topics.router)
 api_router.include_router(recurring_topics.router)
+api_router.include_router(topic_categories.router)
 api_router.include_router(agreements.router)
 api_router.include_router(periodic_minutes.router)
 
