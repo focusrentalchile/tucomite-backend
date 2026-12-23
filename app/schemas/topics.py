@@ -46,7 +46,9 @@ class CreateTopicRequest(BaseModel):
     due_date: str | None = Field(default=None, max_length=10)
     # Multifamily only: recreate this topic on the chosen schedule.
     is_recurring: bool = False
-    recurrence_frequency: Literal["daily", "weekly", "monthly"] | None = None
+    recurrence_frequency: Literal[
+        "daily", "weekly", "monthly", "bimonthly", "quarterly", "semiannual", "annual"
+    ] | None = None
     # Monday = 0 ... Sunday = 6, used by weekly recurrence.
     recurrence_weekday: int | None = Field(default=None, ge=0, le=6)
     # First day of the recurrence schedule (YYYY-MM-DD). Defaults to today.

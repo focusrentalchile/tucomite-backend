@@ -618,7 +618,15 @@ def create_topic(
     client = SqlClientRepository(db).get_client(actor.client_id)
     is_multifamily = bool(client and (client.client_type or "").casefold() == "multifamily")
     if body.is_recurring and is_multifamily:
-        if body.recurrence_frequency not in {"daily", "weekly", "monthly"}:
+        if body.recurrence_frequency not in {
+            "daily",
+            "weekly",
+            "monthly",
+            "bimonthly",
+            "quarterly",
+            "semiannual",
+            "annual",
+        }:
             raise HTTPException(status_code=422, detail="Choose how often the recurring topic is created.")
         if body.recurrence_frequency == "weekly" and body.recurrence_weekday is None:
             raise HTTPException(status_code=422, detail="Choose the weekday for the weekly recurring topic.")
