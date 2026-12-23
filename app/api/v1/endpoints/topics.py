@@ -1284,11 +1284,6 @@ def cast_vote(
                 detail="Multifamily topics do not use voting.",
             )
     member_count = SqlCommitteeRepository(db).count_voter_seats(actor.client_id)
-    if member_count < MIN_COMMITTEE_FOR_VOTE:
-        raise HTTPException(
-            status_code=409,
-            detail="At least three committee members are required to vote.",
-        )
     settings_service = ClientSettingsService(SqlClientSettingsRepository(db))
     previous_status_id = previous.status_id if previous is not None else None
     reopen_hours = None
