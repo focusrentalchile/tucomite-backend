@@ -54,6 +54,7 @@ CATEGORY_LABELS = {
     "expense": "Gasto",
     "collection": "Cobranza",
     "rotation": "Rotación",
+    "maintenance": "Mantención",
 }
 STATUS_LABELS = {
     OPEN_STATUS_ID: "Abierto",

@@ -630,21 +630,17 @@ def create_topic(
                 status_code=422,
                 detail="Multifamily category_id must be price, expense, collection, or rotation.",
             )
-        due_date = (body.due_date or "").strip()
-        if not due_date:
-            raise HTTPException(
-                status_code=422,
-                detail="Multifamily topics require a due_date (YYYY-MM-DD).",
-            )
-        try:
-            from datetime import date as date_cls
+        due_date = (body.due_date or "").strip() or None
+        if due_date is not None:
+            try:
+                from datetime import date as date_cls
 
-            date_cls.fromisoformat(due_date)
-        except ValueError as error:
-            raise HTTPException(
-                status_code=422,
-                detail="due_date must be a valid YYYY-MM-DD date.",
-            ) from error
+                date_cls.fromisoformat(due_date)
+            except ValueError as error:
+                raise HTTPException(
+                    status_code=422,
+                    detail="due_date must be a valid YYYY-MM-DD date.",
+                ) from error
         category_key = category_id
         multifamily_category_id = category_id
         decision = ""
@@ -660,7 +656,7 @@ def create_topic(
         category_key = (body.category_key or body.category_id or "").strip()
         if not category_key:
             raise HTTPException(status_code=422, detail="Category is required.")
-        if is_multifamily_topic_category(category_key):
+        if category_key != "maintenance" and is_multifamily_topic_category(category_key):
             raise HTTPException(status_code=422, detail="Unknown residential category.")
         decision = (body.decision or "").strip()
         if not decision:
@@ -793,14 +789,20 @@ def update_topic(
                 status_code=422,
                 detail="Multifamily category_id must be price, expense, collection, or rotation.",
             )
-        due_date = (body.due_date or "").strip()
-        if not due_date and previous is not None:
-            due_date = previous.due_date or ""
-        if not due_date:
-            raise HTTPException(
-                status_code=422,
-                detail="Multifamily topics require a due_date (YYYY-MM-DD).",
-            )
+        if body.due_date is None and previous is not None:
+            due_date = previous.due_date
+        else:
+            due_date = (body.due_date or "").strip() or None
+        if due_date is not None:
+            try:
+                from datetime import date as date_cls
+
+                date_cls.fromisoformat(due_date)
+            except ValueError as error:
+                raise HTTPException(
+                    status_code=422,
+                    detail="due_date must be a valid YYYY-MM-DD date.",
+                ) from error
         decision = ""
         requires_voting = False
         vote_type = "yes_no"

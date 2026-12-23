@@ -277,7 +277,8 @@ def init_database() -> None:
                 "('price', 'price', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)), "
                 "('expense', 'expense', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)), "
                 "('collection', 'collection', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)), "
-                "('rotation', 'rotation', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))"
+                "('rotation', 'rotation', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)), "
+                "('maintenance', 'maintenance', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))"
             ),
         )
         approvals_exist = connection.execute(
