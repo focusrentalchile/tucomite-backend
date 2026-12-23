@@ -9,6 +9,7 @@ from app.api.v1.endpoints import (
     approvals,
     auth,
     blog,
+    building_roles,
     building_wall,
     client_settings,
     clients,
@@ -32,6 +33,7 @@ from app.api.v1.endpoints import (
     seo,
     support,
     topic_categories,
+    topic_exports,
     topics,
 )
 
@@ -64,6 +66,8 @@ api_router.include_router(approvals.router)
 api_router.include_router(topics.router)
 api_router.include_router(recurring_topics.router)
 api_router.include_router(topic_categories.router)
+api_router.include_router(topic_exports.router)
+api_router.include_router(building_roles.router)
 api_router.include_router(agreements.router)
 api_router.include_router(periodic_minutes.router)
 

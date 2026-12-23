@@ -13,13 +13,21 @@ from app.models.recurring_topics import RecurringTopicModel
 from app.models.topic_categories import TopicCategoryModel, TopicSubcategoryModel
 from app.models.topics import TopicModel
 
-# Loaded once per building so existing Temas keep their category ids.
+# Legacy ids (maintenance, expense, rotation, collection) stay so existing Temas keep their category.
 DEFAULT_CATEGORIES: tuple[tuple[str, str], ...] = (
-    ("price", "Precio"),
+    ("infrastructure", "Infraestructura"),
+    ("repairs", "Reparaciones"),
+    ("maintenance", "Mantenciones"),
     ("expense", "Gasto"),
-    ("collection", "Cobranza"),
     ("rotation", "Rotación"),
-    ("maintenance", "Mantención"),
+    ("collection", "Cobranza"),
+    ("commercial", "Comercial"),
+    ("improvement", "Mejora"),
+)
+
+RETIRED_DEFAULT_CATEGORIES: tuple[tuple[str, str], ...] = (("price", "Precio"),)
+RENAMED_DEFAULT_CATEGORIES: tuple[tuple[str, str, str], ...] = (
+    ("maintenance", "Mantención", "Mantenciones"),
 )
 
 
@@ -61,16 +69,21 @@ class TopicCategoryService:
         self._db = db
 
     def ensure_defaults(self, client_id: str) -> None:
-        """Load the default categories the first time a building is used."""
-        existing = self._db.scalar(
-            select(func.count()).select_from(TopicCategoryModel).where(
-                TopicCategoryModel.client_id == client_id,
-            ),
-        )
-        if existing:
+        """Add default categories the building never had (deleted ones stay deleted)."""
+        rows = self._db.scalars(
+            select(TopicCategoryModel).where(TopicCategoryModel.client_id == client_id),
+        ).all()
+        known_ids = {row.category_id for row in rows}
+        active_names = {row.name.casefold() for row in rows if row.deleted_at is None}
+        missing = [
+            (order, category_id, name)
+            for order, (category_id, name) in enumerate(DEFAULT_CATEGORIES)
+            if category_id not in known_ids and name.casefold() not in active_names
+        ]
+        if not missing:
             return
         now = _now()
-        for order, (category_id, name) in enumerate(DEFAULT_CATEGORIES):
+        for order, category_id, name in missing:
             self._db.add(
                 TopicCategoryModel(
                     client_id=client_id,
@@ -82,6 +95,51 @@ class TopicCategoryService:
                 ),
             )
         self._db.commit()
+
+    def migrate_default_catalog(self) -> None:
+        """Rename and retire old defaults in every building that still has them untouched."""
+        now = _now()
+        for category_id, old_name, new_name in RENAMED_DEFAULT_CATEGORIES:
+            for row in self._db.scalars(
+                select(TopicCategoryModel).where(
+                    TopicCategoryModel.category_id == category_id,
+                    TopicCategoryModel.name == old_name,
+                    TopicCategoryModel.deleted_at.is_(None),
+                ),
+            ).all():
+                row.name = new_name
+                row.updated_at = now
+        for category_id, name in RETIRED_DEFAULT_CATEGORIES:
+            for row in self._db.scalars(
+                select(TopicCategoryModel).where(
+                    TopicCategoryModel.category_id == category_id,
+                    TopicCategoryModel.name == name,
+                    TopicCategoryModel.deleted_at.is_(None),
+                ),
+            ).all():
+                if not self._category_in_use(row.client_id, category_id):
+                    row.deleted_at = now
+        self._db.commit()
+        client_ids = self._db.scalars(select(TopicCategoryModel.client_id).distinct()).all()
+        for client_id in client_ids:
+            self.ensure_defaults(client_id)
+
+    def _category_in_use(self, client_id: str, category_id: str) -> bool:
+        topics_using = self._db.scalar(
+            select(func.count()).select_from(TopicModel).where(
+                TopicModel.client_id == client_id,
+                TopicModel.category_key == category_id,
+                TopicModel.deleted_at.is_(None),
+            ),
+        )
+        rules_using = self._db.scalar(
+            select(func.count()).select_from(RecurringTopicModel).where(
+                RecurringTopicModel.client_id == client_id,
+                RecurringTopicModel.category_id == category_id,
+                RecurringTopicModel.deleted_at.is_(None),
+            ),
+        )
+        return bool(topics_using or rules_using)
 
     def list_for_client(self, client_id: str) -> list[dict]:
         """Active categories with their active subcategories, in display order."""
@@ -168,21 +226,7 @@ class TopicCategoryService:
         row = self._active_category(client_id, category_id)
         if row is None:
             raise TopicCategoryNotFound()
-        topics_using = self._db.scalar(
-            select(func.count()).select_from(TopicModel).where(
-                TopicModel.client_id == client_id,
-                TopicModel.category_key == category_id,
-                TopicModel.deleted_at.is_(None),
-            ),
-        )
-        rules_using = self._db.scalar(
-            select(func.count()).select_from(RecurringTopicModel).where(
-                RecurringTopicModel.client_id == client_id,
-                RecurringTopicModel.category_id == category_id,
-                RecurringTopicModel.deleted_at.is_(None),
-            ),
-        )
-        if topics_using or rules_using:
+        if self._category_in_use(client_id, category_id):
             raise CategoryInUse()
         now = _now()
         row.deleted_at = now

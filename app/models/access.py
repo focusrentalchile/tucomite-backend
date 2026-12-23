@@ -40,8 +40,10 @@ class RoleModel(Base):
     __tablename__ = "roles"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    name: Mapped[str] = mapped_column(String(80), unique=True)
+    # Unique per scope (platform or building), enforced by RoleService.
+    name: Mapped[str] = mapped_column(String(80))
     is_system: Mapped[bool] = mapped_column(Boolean, default=False)
+    client_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     permissions: Mapped[list["RolePermissionModel"]] = relationship(
         back_populates="role",
         cascade="all, delete-orphan",

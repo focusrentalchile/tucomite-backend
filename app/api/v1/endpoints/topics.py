@@ -20,6 +20,7 @@ from app.api.deps import (
     require_permission,
 )
 from app.core.database import get_db
+from app.domain.multifamily_topics import can_delete_multifamily_topic
 from app.domain.topics import (
     CLOSED_STATUS_ID,
     DOING_STATUS_ID,
@@ -59,6 +60,7 @@ from app.services.topic_notification_email import (
     notify_topic_deleted,
     notify_topic_no_consensus,
     notify_topic_opinion,
+    notify_topic_participants_added,
     notify_topic_resultado_vote,
     notify_topic_status_changed,
 )
@@ -193,6 +195,21 @@ def _validated_multifamily_category(
     return cleaned
 
 
+def _validated_participants(db: Session, client_id: str, user_ids: list[str] | None) -> list[str]:
+    """Keep only active people of the building; 422 when an id is foreign or unknown."""
+    cleaned: list[str] = []
+    for value in user_ids or []:
+        item = (value or "").strip()
+        if item and item not in cleaned:
+            cleaned.append(item)
+    access = SqlAccessRepository(db)
+    for user_id in cleaned:
+        user = access.get_user(user_id)
+        if user is None or user.client_id != client_id or user.account_closed_at:
+            raise HTTPException(status_code=422, detail="Related people must belong to the building.")
+    return cleaned
+
+
 def _topic_response(
     topic: TopicRecord,
     votes: list[TopicVoteRecord],
@@ -219,7 +236,10 @@ def _topic_response(
     from app.domain.multifamily_topics import is_multifamily_topic_category
 
     category_id = topic.category_key
-    requires_voting = not is_multifamily_topic_category(category_id)
+    # Residential Temas always carry a decision question; multifamily Temas never do.
+    requires_voting = bool((topic.decision or "").strip()) or not is_multifamily_topic_category(
+        category_id,
+    )
     return TopicResponse(
         id=topic.id,
         title=topic.title,
@@ -227,6 +247,8 @@ def _topic_response(
         category_key=topic.category_key,
         category_id=category_id,
         subcategory_id=topic.subcategory_id,
+        created_by_user_id=topic.created_by_user_id,
+        participant_user_ids=list(topic.participant_user_ids),
         attachment_name=topic.attachment_name,
         decision=topic.decision,
         status_id=topic.status_id,
@@ -652,7 +674,9 @@ def create_topic(
             raise HTTPException(status_code=422, detail="Choose the weekday for the weekly recurring topic.")
     multifamily_category_id = ""
     subcategory_id: str | None = None
+    participant_ids: list[str] = []
     if is_multifamily:
+        participant_ids = _validated_participants(db, actor.client_id, body.participant_user_ids)
         category_id = (body.category_id or body.category_key or "").strip().casefold()
         subcategory_id = _validated_multifamily_category(
             db,
@@ -728,6 +752,8 @@ def create_topic(
             else None,
             due_date=due_date,
             subcategory_id=subcategory_id,
+            created_by_user_id=actor.user_id,
+            participant_user_ids=participant_ids,
         )
     except InvalidVoteOptions as error:
         raise HTTPException(
@@ -784,6 +810,18 @@ def create_topic(
         )
     except Exception:  # noqa: BLE001 — never block creating a topic on notices
         pass
+    if participant_ids:
+        try:
+            notify_topic_participants_added(
+                db,
+                topic=topic,
+                client_id=actor.client_id,
+                actor_name=actor_user.full_name if actor_user else "",
+                user_ids=participant_ids,
+                author_id=actor.user_id,
+            )
+        except Exception:  # noqa: BLE001
+            logger.exception("Participant notices failed for topic %s", topic.id)
     return _topic_response(topic, [], attachments=stored)
 
 
@@ -816,9 +854,12 @@ def update_topic(
         or (previous is not None and is_multifamily_topic_category(previous.category_key))
     )
     subcategory_id: str | None = None
+    participant_ids: list[str] | None = None
     if is_multifamily:
         category_key = (body.category_id or body.category_key or "").strip().casefold()
         topic_client_id = actor.client_id or (previous.client_id if previous else None) or ""
+        if body.participant_user_ids is not None:
+            participant_ids = _validated_participants(db, topic_client_id, body.participant_user_ids)
         subcategory_id = _validated_multifamily_category(
             db,
             topic_client_id,
@@ -872,6 +913,7 @@ def update_topic(
             due_date=due_date,
             requires_voting=requires_voting,
             subcategory_id=subcategory_id,
+            participant_user_ids=participant_ids,
         )
     except TopicNotFound as error:
         raise HTTPException(status_code=404, detail="Topic not found.") from error
@@ -897,6 +939,24 @@ def update_topic(
                 detail="Choose one of the building categories.",
             ) from error
 
+    added_people = [
+        user_id
+        for user_id in (participant_ids or [])
+        if previous is None or user_id not in previous.participant_user_ids
+    ]
+    if added_people:
+        try:
+            editor = SqlAccessRepository(db).get_user(actor.user_id)
+            notify_topic_participants_added(
+                db,
+                topic=topic,
+                client_id=actor.client_id or topic.client_id,
+                actor_name=editor.full_name if editor else "",
+                user_ids=added_people,
+                author_id=actor.user_id,
+            )
+        except Exception:  # noqa: BLE001
+            logger.exception("Participant notices failed for topic %s", topic.id)
     votes = service.list_votes_for_topics([topic.id])
     opinions = service.list_opinions_for_topics([topic.id])
     stored = service.list_attachments_for_topics([topic.id])
@@ -1151,14 +1211,24 @@ def delete_topic(
     if topic is None:
         raise HTTPException(status_code=404, detail="Topic not found.") from None
     building = SqlClientRepository(db).get_client(topic.client_id) if topic.client_id else None
-    is_multifamily = bool(
-        (building and (building.client_type or "").casefold() == "multifamily")
-        or is_multifamily_topic_category(topic.category_key)
+    is_multifamily = (
+        (building.client_type or "").casefold() == "multifamily"
+        if building is not None
+        else is_multifamily_topic_category(topic.category_key)
     )
     if not is_multifamily and topic.status_id != OPEN_STATUS_ID:
         raise HTTPException(
             status_code=409,
             detail="Only topics in Abiertos can be deleted.",
+        )
+    if is_multifamily and not can_delete_multifamily_topic(
+        topic,
+        actor_user_id=actor.user_id,
+        owner_user_id=building.admin_user_id if building is not None else None,
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Only the owner can delete topics created by someone else.",
         )
     access = SqlAccessRepository(db)
     user = access.get_user(actor.user_id)

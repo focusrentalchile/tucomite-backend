@@ -27,6 +27,8 @@ class RoleRecord:
     name: str
     system: bool
     permissions: frozenset[str]
+    # Set for role types a multifamily building created for itself.
+    client_id: str | None = None
 
 
 @dataclass(frozen=True)

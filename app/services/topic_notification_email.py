@@ -12,6 +12,7 @@ from app.domain.email_templates import (
     TEMPLATE_TOPIC_DELETED,
     TEMPLATE_TOPIC_NO_CONSENSUS,
     TEMPLATE_TOPIC_OPINION,
+    TEMPLATE_TOPIC_PARTICIPANT_ADDED,
     TEMPLATE_TOPIC_RESULTADO_VOTE,
     TEMPLATE_TOPIC_STATUS_CHANGED,
 )
@@ -51,6 +52,7 @@ NOTICE_KIND_TOPIC_CREATED = "topic_created"
 NOTICE_KIND_TOPIC_OPINION = "topic_opinion"
 NOTICE_KIND_TOPIC_ASSIGN_READY = "topic_assign_ready"
 NOTICE_KIND_TOPIC_NO_CONSENSUS = "topic_no_consensus"
+NOTICE_KIND_TOPIC_PARTICIPANT = "topic_participant_added"
 
 # Roles / permissions that work the Temas board (not only voting seats).
 _TEMAS_PERMISSIONS = frozenset({"matters.create", "matters.comment", "agreements.vote"})
@@ -231,6 +233,79 @@ def notify_topic_created(
         topic=topic,
     )
     return notices + emails
+
+
+def notify_topic_participants_added(
+    db: Session,
+    *,
+    topic: TopicRecord,
+    client_id: str | None,
+    actor_name: str,
+    user_ids: list[str],
+    author_id: str = "",
+) -> int:
+    """Bell + email for each person newly related to a Tema (never the author)."""
+    resolved_client = client_id or topic.client_id
+    actor = actor_name or "Alguien del edificio"
+    access = SqlAccessRepository(db)
+    people = []
+    for user_id in user_ids:
+        if not user_id or user_id == author_id:
+            continue
+        user = access.get_user(user_id)
+        if user is None or user.account_closed_at or user.client_id != resolved_client:
+            continue
+        people.append(user)
+    if not people:
+        return 0
+    notices = _add_in_app_notices(
+        db,
+        user_ids=[person.id for person in people],
+        kind=NOTICE_KIND_TOPIC_PARTICIPANT,
+        title="Te agregaron a un tema",
+        body=f"{actor} te agregó al tema «{topic.title}».",
+    )
+    try:
+        smtp, site_url, logo_url, mailer = _smtp_and_mailer(db)
+    except Exception:  # noqa: BLE001
+        logger.exception("Participant email skipped: could not load mail settings")
+        return notices
+    building = _building_name(db, resolved_client)
+    description = (topic.description or "").strip() or "Sin descripción."
+    sent = 0
+    for person in people:
+        email = (person.email or "").strip()
+        if not email:
+            continue
+        try:
+            ok = mailer.send_by_key(
+                template_key=TEMPLATE_TOPIC_PARTICIPANT_ADDED,
+                to_email=email,
+                name=(person.full_name or email).strip(),
+                building_name=building,
+                site_url=site_url,
+                logo_url=logo_url,
+                topic_title=topic.title,
+                topic_description=description,
+                topic_status=topic_status_label(topic.status_id),
+                previous_status="",
+                topic_url=ADMIN_TOPICS_URL,
+                actor_name=actor,
+                smtp=smtp,
+                raise_on_error=True,
+            )
+        except EmailNotConfigured as error:
+            logger.warning("Participant email skipped: SMTP is not configured (%s)", error)
+            return notices + sent
+        except EmailSendError as error:
+            logger.warning("Participant email failed for %s: %s", email, error)
+            continue
+        except Exception:  # noqa: BLE001 — never block topic actions on mail
+            logger.exception("Unexpected participant email failure for %s", email)
+            continue
+        if ok:
+            sent += 1
+    return notices + sent
 
 
 def notify_topic_deleted(

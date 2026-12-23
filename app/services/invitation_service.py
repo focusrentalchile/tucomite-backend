@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.domain.access import DuplicateEmail
 from app.domain.email_templates import (
     ROLE_TO_TEMPLATE,
+    TEMPLATE_BUILDING_MEMBER_INVITE,
     TEMPLATE_PLATFORM_INVITE,
     TEMPLATE_PLATFORM_INVITE_MULTIFAMILY,
 )
@@ -166,7 +167,10 @@ class InvitationService:
             if type_key == "multifamily"
             else ASSIGNABLE_INVITE_ROLES
         )
-        if cleaned_role not in allowed_roles:
+        building_role = (
+            self._building_role(client_id, cleaned_role) if type_key == "multifamily" else None
+        )
+        if cleaned_role not in allowed_roles and building_role is None:
             raise ValueError("Role is not allowed for invitations.")
         from app.domain.access import BuildingRoleOccupied, SINGLETON_BUILDING_ROLES
 
@@ -194,7 +198,7 @@ class InvitationService:
             name=cleaned_name,
             email=cleaned_email,
             building_name=client.name,
-            role_key=cleaned_role,
+            role_key=building_role.name if building_role is not None else cleaned_role,
             client_id=client_id,
             invited_by_user_id=invited_by_user_id,
             token=secrets.token_urlsafe(32),
@@ -333,8 +337,12 @@ class InvitationService:
         record = self._require_open_token(token, KIND_BUILDING)
         if not record.client_id:
             raise ValueError("Invitation is missing a building.")
-        role = next(
-            (item for item in self._access.list_roles() if item.name.casefold() == record.role_key.casefold()),
+        role = self._building_role(record.client_id, record.role_key) or next(
+            (
+                item
+                for item in self._access.list_roles()
+                if item.client_id is None and item.name.casefold() == record.role_key.casefold()
+            ),
             None,
         )
         if role is None:
@@ -404,6 +412,20 @@ class InvitationService:
         if record.kind != KIND_BUILDING or not client_id or record.client_id != client_id:
             raise InvitationForbidden()
 
+    def _building_role(self, client_id: str | None, role_key: str | None):
+        """Role type the building created for itself with this name, if any."""
+        key = (role_key or "").strip().casefold()
+        if not client_id or not key:
+            return None
+        return next(
+            (
+                item
+                for item in self._access.list_roles()
+                if item.client_id == client_id and item.name.casefold() == key
+            ),
+            None,
+        )
+
     def _send(self, record: InvitationRecord) -> InviteEmailResult:
         platform = PlatformSettingsService(SqlPlatformSettingsRepository(self._db)).get_settings()
         site_url = (platform.public_site_url or settings.public_site_url or "https://tucomite.cl").rstrip(
@@ -441,6 +463,8 @@ class InvitationService:
             )
         else:
             template_key = ROLE_TO_TEMPLATE.get(record.role_key, "")
+            if not template_key and record.client_id and self._building_role(record.client_id, record.role_key):
+                template_key = TEMPLATE_BUILDING_MEMBER_INVITE
         if not template_key:
             return InviteEmailResult(sent=False, error="No hay plantilla de correo para este rol.")
         try:

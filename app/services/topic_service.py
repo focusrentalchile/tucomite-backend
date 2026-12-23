@@ -81,6 +81,16 @@ def ensure_topic_priorities(session) -> None:
 _winning_vote_count = winning_vote_count
 
 
+def _unique_ids(values: list[str] | None) -> tuple[str, ...]:
+    """Trimmed ids in first-seen order without blanks or repeats."""
+    seen: list[str] = []
+    for value in values or []:
+        cleaned = (value or "").strip()
+        if cleaned and cleaned not in seen:
+            seen.append(cleaned)
+    return tuple(seen)
+
+
 def _copy_topic(topic: TopicRecord, **changes) -> TopicRecord:
     """Return a TopicRecord with selected fields replaced."""
     return replace(topic, **changes)
@@ -292,6 +302,8 @@ class TopicService:
         status_id: int | None = None,
         due_date: str | None = None,
         subcategory_id: str | None = None,
+        created_by_user_id: str | None = None,
+        participant_user_ids: list[str] | None = None,
     ) -> TopicRecord:
         """Store a topic.
 
@@ -339,6 +351,8 @@ class TopicService:
             voting_ends_at=window_ends,
             due_date=topic_due,
             subcategory_id=(subcategory_id or "").strip() or None,
+            created_by_user_id=created_by_user_id,
+            participant_user_ids=_unique_ids(participant_user_ids),
         )
         self._repository.add_topic(topic)
         self._repository.replace_attachments(topic.id, self._normalize_attachments(topic.id, attachments))
@@ -360,8 +374,9 @@ class TopicService:
         due_date: str | None = None,
         requires_voting: bool = True,
         subcategory_id: str | None = None,
+        participant_user_ids: list[str] | None = None,
     ) -> TopicRecord:
-        """Update the editable fields of one topic."""
+        """Update the editable fields of one topic. `None` participants keep the current list."""
         if priority_id not in PRIORITY_IDS:
             raise InvalidTopicPriority()
         current = self._repository.get_topic(topic_id)
@@ -389,6 +404,11 @@ class TopicService:
             vote_options=options,
             due_date=next_due,
             subcategory_id=(subcategory_id or "").strip() or None,
+            participant_user_ids=(
+                current.participant_user_ids
+                if participant_user_ids is None
+                else _unique_ids(participant_user_ids)
+            ),
         )
         self._repository.save_topic(topic)
         if attachments is not None:

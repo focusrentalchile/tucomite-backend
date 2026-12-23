@@ -374,6 +374,7 @@ class RecurringTopicService:
                 requires_voting=False,
                 status_id=DOING_STATUS_ID if owner_created else WAITING_STATUS_ID,
                 due_date=due.isoformat(),
+                created_by_user_id=row.created_by_user_id,
             )
             get_approval_service(self._session).create_for_topic(
                 client_id=row.client_id,

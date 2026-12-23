@@ -23,6 +23,7 @@ class RoleResponse(BaseModel):
     name: str
     system: bool
     permissions: list[str]
+    client_id: str | None = None
 
 
 class RoleListResponse(BaseModel):

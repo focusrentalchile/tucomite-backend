@@ -445,6 +445,14 @@ def init_database() -> None:
                     "subcategory_id",
                     "ALTER TABLE `topics` ADD COLUMN `subcategory_id` VARCHAR(36) NULL",
                 ),
+                (
+                    "created_by_user_id",
+                    "ALTER TABLE `topics` ADD COLUMN `created_by_user_id` VARCHAR(36) NULL",
+                ),
+                (
+                    "participant_user_ids_json",
+                    "ALTER TABLE `topics` ADD COLUMN `participant_user_ids_json` TEXT NULL",
+                ),
             ):
                 has_column = connection.execute(
                     text(
@@ -980,6 +988,8 @@ def init_database() -> None:
                 except Exception:
                     # App-level checks already scope email uniqueness by building.
                     pass
+    with engine.begin() as connection:
+        _migrate_roles_scope(connection)
     Base.metadata.create_all(bind=engine)
     session = SessionLocal()
     try:
@@ -998,6 +1008,9 @@ def init_database() -> None:
         support_repo.ensure_default_types()
         support_repo.ensure_default_statuses()
         session.commit()
+        from app.services.topic_category_service import TopicCategoryService
+
+        TopicCategoryService(session).migrate_default_catalog()
     except Exception:
         session.rollback()
         raise
@@ -1028,6 +1041,24 @@ def _table_exists(connection, table_name: str) -> bool:
             {"table_name": table_name},
         ).scalar()
     )
+
+
+def _migrate_roles_scope(connection) -> None:
+    """Add roles.client_id and drop the global unique name so buildings can reuse names."""
+    if not _table_exists(connection, "roles"):
+        return
+    if not _column_exists(connection, "roles", "client_id"):
+        connection.execute(text("ALTER TABLE `roles` ADD COLUMN `client_id` VARCHAR(36) NULL"))
+        connection.execute(text("CREATE INDEX `ix_roles_client_id` ON `roles` (`client_id`)"))
+    unique_name_indexes = connection.execute(
+        text(
+            "SELECT DISTINCT INDEX_NAME FROM information_schema.STATISTICS "
+            "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'roles' "
+            "AND COLUMN_NAME = 'name' AND NON_UNIQUE = 0 AND INDEX_NAME <> 'PRIMARY'"
+        ),
+    ).scalars().all()
+    for index_name in unique_name_indexes:
+        connection.execute(text(f"ALTER TABLE `roles` DROP INDEX `{index_name}`"))
 
 
 def _migrate_recurring_id(connection) -> None:

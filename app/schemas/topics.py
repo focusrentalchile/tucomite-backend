@@ -35,6 +35,8 @@ class CreateTopicRequest(BaseModel):
     category_id: str = Field(default="", max_length=64)
     # Multifamily only: optional subcategory inside category_id.
     subcategory_id: str | None = Field(default=None, max_length=36)
+    # Multifamily only: building people related to the Tema (notified by email).
+    participant_user_ids: list[str] = Field(default_factory=list, max_length=50)
     attachment_name: str = Field(default="", max_length=255)
     # Required for residential voting topics; ignored for multifamily.
     decision: str = Field(default="", max_length=500)
@@ -67,6 +69,8 @@ class UpdateTopicRequest(BaseModel):
     category_id: str = Field(default="", max_length=64)
     # Multifamily only: optional subcategory inside category_id.
     subcategory_id: str | None = Field(default=None, max_length=36)
+    # None keeps the current related people.
+    participant_user_ids: list[str] | None = Field(default=None, max_length=50)
     attachment_name: str = Field(default="", max_length=255)
     # Required for residential; empty for multifamily (no voting question).
     decision: str = Field(default="", max_length=500)
@@ -190,6 +194,8 @@ class TopicResponse(BaseModel):
     # Same value as category_key; preferred name for multifamily clients.
     category_id: str = ""
     subcategory_id: str | None = None
+    created_by_user_id: str | None = None
+    participant_user_ids: list[str] = []
     attachment_name: str
     decision: str
     status_id: int

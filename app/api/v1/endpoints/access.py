@@ -47,6 +47,7 @@ def _role_response(role: RoleRecord) -> RoleResponse:
         name=role.name,
         system=role.system,
         permissions=sorted(role.permissions),
+        client_id=role.client_id,
     )
 
 
@@ -103,6 +104,26 @@ def _scoped_users(
             users.append(user)
     users.sort(key=lambda item: item.full_name.casefold())
     return users, protected_ids
+
+
+def _ensure_role_in_scope(db: Session, actor: Actor, role_id: str | None) -> None:
+    """A building role type can only be assigned inside its own building."""
+    if not role_id:
+        return
+    role = SqlAccessRepository(db).get_role(role_id)
+    if role is None or role.client_id is None:
+        return
+    if actor.is_super_admin or role.client_id != actor.client_id:
+        raise HTTPException(status_code=422, detail="Role not found.")
+
+
+def _ensure_user_in_scope(db: Session, actor: Actor, user_id: str) -> None:
+    """Building actors only change people of their own building."""
+    if actor.is_super_admin:
+        return
+    user = SqlAccessRepository(db).get_user(user_id)
+    if user is None or not actor.client_id or user.client_id != actor.client_id:
+        raise HTTPException(status_code=404, detail="User not found.")
 
 
 @router.get("/access/me", response_model=MeResponse)
@@ -177,7 +198,10 @@ def read_roles(
     )
     if not allowed:
         raise HTTPException(status_code=403, detail="Forbidden.")
-    return RoleListResponse(items=[_role_response(role) for role in service.list_roles()])
+    client_id = None if actor.is_super_admin else actor.client_id
+    return RoleListResponse(
+        items=[_role_response(role) for role in service.list_roles(client_id=client_id)],
+    )
 
 
 @router.post("/roles", response_model=RoleResponse, status_code=201)
@@ -260,6 +284,7 @@ def create_user(
     """Create a user in the actor's building and assign a non-system role."""
     if not actor.is_super_admin and not actor.client_id:
         raise HTTPException(status_code=403, detail="Forbidden.")
+    _ensure_role_in_scope(db, actor, body.role_id)
     try:
         user = service.create_user(
             body.full_name,
@@ -321,6 +346,8 @@ def update_user(
     db: Session = Depends(get_db),
 ) -> UserResponse:
     """Update a user's name, email, optional password, and optional role."""
+    _ensure_user_in_scope(db, actor, user_id)
+    _ensure_role_in_scope(db, actor, body.role_id)
     _, protected_ids = _scoped_users(service, actor, db)
     try:
         user = service.update_user(
@@ -360,6 +387,7 @@ def delete_user(
     db: Session = Depends(get_db),
 ) -> Response:
     """Delete a user. Only the building owner (users.delete) may remove people."""
+    _ensure_user_in_scope(db, actor, user_id)
     _, protected_ids = _scoped_users(service, actor, db)
     try:
         service.delete_user(user_id, protected_user_ids=protected_ids)

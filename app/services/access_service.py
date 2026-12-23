@@ -9,6 +9,7 @@ from app.domain.access import (
     DuplicateRoleName,
     ProtectedRole,
     ProtectedUser,
+    RoleInUse,
     RoleNotFound,
     RoleRecord,
     SINGLETON_BUILDING_ROLES,
@@ -19,7 +20,11 @@ from app.domain.access import (
     permission_key,
 )
 from app.repositories.access_repository import AccessRepository
-from app.services.access_bootstrap import HIDDEN_ROLES, NON_ASSIGNABLE_ROLES
+from app.services.access_bootstrap import (
+    BUILDING_GRANTABLE_PERMISSIONS,
+    HIDDEN_ROLES,
+    NON_ASSIGNABLE_ROLES,
+)
 from app.utils.passwords import hash_password
 from app.utils.rut import InvalidRut, normalize_rut
 
@@ -43,14 +48,87 @@ class RoleService:
         """Return the modules stored for the permission matrix."""
         return self._repository.list_modules()
 
-    def list_roles(self) -> list[RoleRecord]:
-        """Return building roles (starters included). System role stays out."""
+    def list_roles(self, client_id: str | None = None) -> list[RoleRecord]:
+        """Platform roles (starters included) plus the role types of ``client_id``."""
         hidden = {name.casefold() for name in HIDDEN_ROLES}
         return [
             role
             for role in self._repository.list_roles()
-            if not role.system and role.name.casefold() not in hidden
+            if not role.system
+            and role.name.casefold() not in hidden
+            and (role.client_id is None or (client_id is not None and role.client_id == client_id))
         ]
+
+    def list_building_roles(self, client_id: str) -> list[RoleRecord]:
+        """Role types one building created for itself."""
+        return [role for role in self._repository.list_roles() if role.client_id == client_id]
+
+    def create_building_role(self, client_id: str, name: str, permissions: list[str]) -> RoleRecord:
+        """Create a role type for one building with grantable permissions only."""
+        cleaned = self._building_role_name(client_id, name)
+        role = RoleRecord(
+            id=str(uuid.uuid4()),
+            name=cleaned,
+            system=False,
+            permissions=self._grantable(permissions),
+            client_id=client_id,
+        )
+        self._repository.add_role(role)
+        return role
+
+    def update_building_role(
+        self,
+        client_id: str,
+        role_id: str,
+        name: str,
+        permissions: list[str],
+    ) -> RoleRecord:
+        """Rename a building role type and replace its permissions."""
+        current = self._building_role(client_id, role_id)
+        cleaned = self._building_role_name(client_id, name, skip_id=role_id)
+        updated = RoleRecord(
+            id=current.id,
+            name=cleaned,
+            system=False,
+            permissions=self._grantable(permissions),
+            client_id=client_id,
+        )
+        self._repository.save_role(updated)
+        return updated
+
+    def delete_building_role(self, client_id: str, role_id: str) -> None:
+        """Delete a building role type that nobody holds."""
+        self._building_role(client_id, role_id)
+        if self._repository.count_users_with_role(role_id):
+            raise RoleInUse(role_id)
+        self._repository.delete_role(role_id)
+
+    def _building_role(self, client_id: str, role_id: str) -> RoleRecord:
+        role = self._repository.get_role(role_id)
+        if role is None or role.client_id != client_id:
+            raise RoleNotFound(role_id)
+        return role
+
+    def _building_role_name(self, client_id: str, name: str, skip_id: str | None = None) -> str:
+        cleaned = " ".join((name or "").split())[:80]
+        if not cleaned:
+            raise DuplicateRoleName(cleaned)
+        key = cleaned.casefold()
+        for role in self._repository.list_roles():
+            if role.id == skip_id or role.name.casefold() != key:
+                continue
+            # Platform role names stay reserved so session role keys never collide.
+            if role.client_id is None or role.client_id == client_id:
+                raise DuplicateRoleName(cleaned)
+        return cleaned
+
+    @staticmethod
+    def _grantable(permissions: list[str]) -> frozenset[str]:
+        requested = {(item or "").strip() for item in permissions or []}
+        unknown = requested - BUILDING_GRANTABLE_PERMISSIONS - {""}
+        if unknown:
+            raise UnknownPermission(sorted(unknown)[0])
+        return frozenset(requested & BUILDING_GRANTABLE_PERMISSIONS)
 
     def create_role(self, name: str) -> RoleRecord:
         """Create a role with no permissions yet."""
@@ -82,7 +160,13 @@ class RoleService:
             permissions.add(key)
         else:
             permissions.discard(key)
-        updated = RoleRecord(id=role.id, name=role.name, system=False, permissions=frozenset(permissions))
+        updated = RoleRecord(
+            id=role.id,
+            name=role.name,
+            system=False,
+            permissions=frozenset(permissions),
+            client_id=role.client_id,
+        )
         self._repository.save_role(updated)
         return updated
 

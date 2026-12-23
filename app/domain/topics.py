@@ -92,6 +92,10 @@ class TopicRecord:
     deleted_at: str | None = None
     # Multifamily subcategory inside category_key.
     subcategory_id: str | None = None
+    # User who created the Tema (multifamily delete rules).
+    created_by_user_id: str | None = None
+    # Building people related to the Tema; they are notified when added.
+    participant_user_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

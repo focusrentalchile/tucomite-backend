@@ -145,6 +145,8 @@ STARTER_ROLES: dict[str, frozenset[str]] = {
             "progress.view",
             "progress.update",
             "documents.view",
+            "users.view",
+            "users.create",
         }
     ),
     # Multifamily landing team. Stub permissions until product screens land.
@@ -154,6 +156,20 @@ STARTER_ROLES: dict[str, frozenset[str]] = {
 # Shown on /roles. Not offered when assigning a role in Usuarios (one owner per building).
 HIDDEN_ROLES: frozenset[str] = frozenset()
 NON_ASSIGNABLE_ROLES: frozenset[str] = frozenset({"client", "owner"})
+
+# What an Owner or Property Manager may grant to a role type of their own building.
+BUILDING_GRANTABLE_PERMISSIONS: frozenset[str] = frozenset(
+    {
+        "matters.create",
+        "matters.comment",
+        "approvals.view",
+        "agreements.view",
+        "progress.view",
+        "documents.view",
+        "notifications.receive",
+        "legal.view",
+    }
+)
 
 
 def bootstrap_access(

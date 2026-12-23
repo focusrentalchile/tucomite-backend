@@ -20,6 +20,10 @@ MULTIFAMILY_TOPIC_CATEGORY_IDS: frozenset[str] = frozenset(
         COLLECTION_APPROVAL_CATEGORY_ID,
         ROTATION_APPROVAL_CATEGORY_ID,
         MAINTENANCE_APPROVAL_CATEGORY_ID,
+        "infrastructure",
+        "repairs",
+        "commercial",
+        "improvement",
     },
 )
 
@@ -42,6 +46,14 @@ def is_custom_multifamily_category(category_id: str) -> bool:
     """True when the id has the shape of a building-defined category."""
     cleaned = (category_id or "").strip().casefold()
     return cleaned.startswith(CUSTOM_CATEGORY_PREFIX) and len(cleaned) == _CUSTOM_CATEGORY_LENGTH
+
+
+def can_delete_multifamily_topic(topic, *, actor_user_id: str, owner_user_id: str | None) -> bool:
+    """The Owner deletes any Tema; everyone else only the Temas they created."""
+    if owner_user_id and actor_user_id == owner_user_id:
+        return True
+    creator = getattr(topic, "created_by_user_id", None)
+    return bool(creator) and creator == actor_user_id
 
 
 def is_multifamily_topic_category(category_id: str) -> bool:

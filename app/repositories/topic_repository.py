@@ -50,6 +50,19 @@ def _to_utc_iso(value: datetime | None) -> str | None:
     return value.astimezone(timezone.utc).isoformat()
 
 
+def _parse_participants(raw: str | None) -> tuple[str, ...]:
+    """Read the stored participant user ids, ignoring malformed rows."""
+    if not raw:
+        return ()
+    try:
+        values = json.loads(raw)
+    except (TypeError, ValueError):
+        return ()
+    if not isinstance(values, list):
+        return ()
+    return tuple(str(item) for item in values if isinstance(item, str) and item)
+
+
 class TopicRepository(Protocol):
     """Persistence port used by the topic service."""
 
@@ -186,6 +199,8 @@ class SqlTopicRepository:
                 description=topic.description,
                 category_key=topic.category_key,
                 subcategory_id=topic.subcategory_id,
+                created_by_user_id=topic.created_by_user_id,
+                participant_user_ids_json=json.dumps(list(topic.participant_user_ids)),
                 attachment_name=topic.attachment_name,
                 decision=topic.decision,
                 vote_type=topic.vote_type or VOTE_TYPE_YES_NO,
@@ -248,6 +263,7 @@ class SqlTopicRepository:
         row.description = topic.description
         row.category_key = topic.category_key
         row.subcategory_id = topic.subcategory_id
+        row.participant_user_ids_json = json.dumps(list(topic.participant_user_ids))
         row.attachment_name = topic.attachment_name
         row.decision = topic.decision
         if hasattr(row, "vote_type"):
@@ -656,6 +672,8 @@ class SqlTopicRepository:
             or (row.created_at.isoformat() if getattr(row, "created_at", None) else None),
             deleted_at=_to_utc_iso(getattr(row, "deleted_at", None)),
             subcategory_id=getattr(row, "subcategory_id", None),
+            created_by_user_id=getattr(row, "created_by_user_id", None),
+            participant_user_ids=_parse_participants(getattr(row, "participant_user_ids_json", None)),
         )
 
     def _options_json(self, options: tuple[TopicVoteOptionRecord, ...]) -> str:

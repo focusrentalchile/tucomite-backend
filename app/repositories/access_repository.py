@@ -170,7 +170,9 @@ class SqlAccessRepository:
         return self._role(row)
 
     def add_role(self, role: RoleRecord) -> None:
-        self._session.add(RoleModel(id=role.id, name=role.name, is_system=role.system))
+        self._session.add(
+            RoleModel(id=role.id, name=role.name, is_system=role.system, client_id=role.client_id),
+        )
         self._session.flush()
         self._insert_permissions(role)
         self._session.flush()
@@ -533,6 +535,7 @@ class SqlAccessRepository:
             permissions=frozenset(
                 permission_key(item.module_key, item.functionality_key) for item in row.permissions
             ),
+            client_id=getattr(row, "client_id", None),
         )
 
     def _user(self, row: UserModel) -> UserRecord:
