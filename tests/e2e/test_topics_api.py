@@ -480,3 +480,53 @@ def test_completion_requires_quorum_before_close() -> None:
     closed = client.patch(f"/api/v1/topics/{topic_id}/status", json={"status_id": 4})
     assert closed.status_code == 200
     assert closed.json()["status_id"] == 4
+
+
+def test_multifamily_owner_created_topic_is_auto_accepted() -> None:
+    import uuid
+
+    login_as_super_admin(client)
+    owner_email = f"owner.{uuid.uuid4().hex[:8]}@tucomite.local"
+    created_client = client.post(
+        "/api/v1/clients",
+        json={
+            "name": f"Edificio Multi {uuid.uuid4().hex[:6]}",
+            "email": owner_email,
+            "password": "secreto-1",
+            "responsible_rut": "12.345.678-5",
+            "building_rut": "76.123.456-0",
+            "client_type_id": "multifamily",
+            "license_starts_at": "2026-01-01",
+            "license_ends_at": "2027-12-31",
+        },
+    )
+    assert created_client.status_code == 201, created_client.text
+    client.post("/api/v1/auth/logout")
+
+    signed = client.post(
+        "/api/v1/auth/login",
+        json={"email": owner_email, "password": "secreto-1"},
+    )
+    assert signed.status_code == 200, signed.text
+
+    created = client.post(
+        "/api/v1/topics",
+        json={
+            "title": "Mantención caldera",
+            "description": "Revisar caldera.",
+            "category_id": "maintenance",
+            "attachment_name": "",
+            "priority_id": 2,
+        },
+    )
+    assert created.status_code == 201, created.text
+    body = created.json()
+    # Born accepted: En ejecución (3), never Esperando decisión (2); due_date optional.
+    assert body["status_id"] == 3
+    assert not body.get("due_date")
+
+    approvals = client.get("/api/v1/approvals")
+    assert approvals.status_code == 200, approvals.text
+    linked = [item for item in approvals.json()["items"] if item["topic_id"] == body["id"]]
+    assert len(linked) == 1
+    assert linked[0]["status"] == "approved"

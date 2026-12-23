@@ -15,6 +15,8 @@ from app.models import approval_categories as approval_category_models  # noqa: 
 from app.models import periods as period_models  # noqa: F401
 from app.models import access as access_models  # noqa: F401
 from app.models import client_types as client_type_models  # noqa: F401
+from app.models.access import ClientModel
+from app.models.approvals import ApprovalModel
 from app.models.recurring_topics import RecurringTopicOccurrenceModel
 from app.models.topics import TopicModel
 from app.services.recurring_topic_service import RecurringTopicService
@@ -83,6 +85,46 @@ def test_recurring_rule_generates_copy_with_shifted_due_date(session) -> None:
     assert len(occurrences) == 1
     session.refresh(rule)
     assert rule.next_run_on == date(2027, 1, 4)
+
+
+def test_owner_created_rule_generates_auto_approved_copy(session) -> None:
+    session.add(
+        ClientModel(
+            id="building-1",
+            name="Edificio",
+            admin_user_id="user-1",
+            client_type_id="multifamily",
+        )
+    )
+    session.commit()
+    service = RecurringTopicService(session)
+    rule = service.create_from_topic(
+        client_id="building-1",
+        source_topic_id="source-1",
+        title="Informe mensual",
+        description="Mismo contenido",
+        category_id="maintenance",
+        attachment_name="",
+        attachments=[],
+        due_date=None,
+        frequency="monthly",
+        weekday=None,
+        created_by_user_id="user-1",
+        today=date(2026, 12, 21),
+    )
+
+    assert service.generate_due(today=rule.next_run_on) == 1
+
+    copies = session.scalars(
+        select(TopicModel).where(TopicModel.title == "Informe mensual")
+    ).all()
+    assert len(copies) == 1
+    # Owner-created: born in En ejecución (3), never Esperando decisión (2).
+    assert copies[0].status_id == 3
+    approvals = session.scalars(select(ApprovalModel)).all()
+    assert len(approvals) == 1
+    assert approvals[0].status == "approved"
+    assert approvals[0].topic_id == copies[0].id
 
 
 def test_future_start_date_sets_first_generated_occurrence(session) -> None:

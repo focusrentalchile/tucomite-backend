@@ -602,8 +602,9 @@ def create_topic(
     """Create a topic. Committee / Property Manager may create.
 
     Multifamily: no voting — title, description, attachments, category_id
-    (price | expense | collection | rotation). Lands in Esperando decisión and
-    queues an Owner approval row.
+    (price | expense | collection | rotation | maintenance). Lands in Esperando
+    decisión and queues an Owner approval row; when the Owner creates it, the
+    Tema lands in En ejecución already approved.
     """
     if not actor.client_id:
         raise HTTPException(status_code=422, detail="Building context is required.")
@@ -611,12 +612,15 @@ def create_topic(
         MULTIFAMILY_TOPIC_CATEGORY_IDS,
         is_multifamily_topic_category,
     )
-    from app.domain.topics import WAITING_STATUS_ID
+    from app.domain.topics import DOING_STATUS_ID, WAITING_STATUS_ID
     from app.repositories.client_repository import SqlClientRepository
     from app.services.approval_service import ApprovalService, get_approval_service
 
     client = SqlClientRepository(db).get_client(actor.client_id)
     is_multifamily = bool(client and (client.client_type or "").casefold() == "multifamily")
+    owner_created = bool(
+        is_multifamily and client is not None and client.admin_user_id == actor.user_id
+    )
     if body.is_recurring and is_multifamily:
         if body.recurrence_frequency not in {
             "daily",
@@ -636,7 +640,7 @@ def create_topic(
         if category_id not in MULTIFAMILY_TOPIC_CATEGORY_IDS:
             raise HTTPException(
                 status_code=422,
-                detail="Multifamily category_id must be price, expense, collection, or rotation.",
+                detail="Multifamily category_id must be price, expense, collection, rotation, or maintenance.",
             )
         due_date = (body.due_date or "").strip() or None
         if due_date is not None:
@@ -699,7 +703,11 @@ def create_topic(
             voting_ends_at=voting_ends_at,
             default_window_hours=default_window_hours,
             requires_voting=requires_voting,
-            status_id=WAITING_STATUS_ID if is_multifamily else None,
+            status_id=(
+                DOING_STATUS_ID if owner_created else WAITING_STATUS_ID
+            )
+            if is_multifamily
+            else None,
             due_date=due_date,
         )
     except InvalidVoteOptions as error:
@@ -720,6 +728,7 @@ def create_topic(
             category_id=multifamily_category_id,
             title=topic.title,
             description=topic.description,
+            approved=owner_created,
         )
     stored = service.list_attachments_for_topics([topic.id])
     if is_multifamily and body.is_recurring:
@@ -795,7 +804,7 @@ def update_topic(
         if category_key not in MULTIFAMILY_TOPIC_CATEGORY_IDS:
             raise HTTPException(
                 status_code=422,
-                detail="Multifamily category_id must be price, expense, collection, or rotation.",
+                detail="Multifamily category_id must be price, expense, collection, rotation, or maintenance.",
             )
         if body.due_date is None and previous is not None:
             due_date = previous.due_date
@@ -865,7 +874,7 @@ def update_topic(
         except InvalidApprovalCategory as error:
             raise HTTPException(
                 status_code=422,
-                detail="Multifamily category_id must be price, expense, collection, or rotation.",
+                detail="Multifamily category_id must be price, expense, collection, rotation, or maintenance.",
             ) from error
 
     votes = service.list_votes_for_topics([topic.id])

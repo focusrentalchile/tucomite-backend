@@ -60,8 +60,13 @@ class ApprovalService:
         category_id: str,
         title: str,
         description: str,
+        approved: bool = False,
     ) -> ApprovalRecord:
-        """Queue owner approval for a multifamily Tema (no voting)."""
+        """Queue owner approval for a multifamily Tema (no voting).
+
+        With ``approved=True`` (the Owner created the Tema) the row is born
+        accepted instead of pending.
+        """
         cleaned_category = category_id.strip().casefold()
         if cleaned_category not in MULTIFAMILY_TOPIC_CATEGORY_IDS:
             raise InvalidApprovalCategory()
@@ -74,7 +79,7 @@ class ApprovalService:
                 description=(description or "").strip(),
                 created_at="",
                 updated_at="",
-                status=APPROVAL_STATUS_PENDING,
+                status=APPROVAL_STATUS_APPROVED if approved else APPROVAL_STATUS_PENDING,
                 topic_id=topic_id.strip(),
             ),
         )

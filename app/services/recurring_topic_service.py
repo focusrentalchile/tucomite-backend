@@ -18,8 +18,9 @@ from app.domain.recurring_topics import (
     next_occurrence,
     occurrence_on_or_after,
 )
-from app.domain.topics import WAITING_STATUS_ID
+from app.domain.topics import DOING_STATUS_ID, WAITING_STATUS_ID
 from app.models.recurring_topics import RecurringTopicModel, RecurringTopicOccurrenceModel
+from app.repositories.client_repository import SqlClientRepository
 from app.repositories.period_repository import SqlPeriodRepository
 from app.repositories.recurring_topic_repository import SqlRecurringTopicRepository
 from app.repositories.topic_repository import SqlTopicRepository
@@ -355,6 +356,10 @@ class RecurringTopicService:
         )
         due = due_date_for_occurrence(occurrence, int(row.due_offset_days or 0))
         attachments = _attachments(row.attachments_json)
+        client = SqlClientRepository(self._session).get_client(row.client_id)
+        owner_created = bool(
+            client is not None and client.admin_user_id == row.created_by_user_id
+        )
         try:
             topic = topics.create_topic(
                 row.title,
@@ -367,7 +372,7 @@ class RecurringTopicService:
                 attachments=attachments,
                 client_id=row.client_id,
                 requires_voting=False,
-                status_id=WAITING_STATUS_ID,
+                status_id=DOING_STATUS_ID if owner_created else WAITING_STATUS_ID,
                 due_date=due.isoformat(),
             )
             get_approval_service(self._session).create_for_topic(
@@ -376,6 +381,7 @@ class RecurringTopicService:
                 category_id=row.category_id,
                 title=topic.title,
                 description=topic.description,
+                approved=owner_created,
             )
         except Exception:
             logger.exception(

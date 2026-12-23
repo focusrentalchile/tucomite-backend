@@ -90,6 +90,21 @@ def test_create_for_topic_queues_pending_owner_approval() -> None:
     assert created.category_id == "expense"
 
 
+def test_create_for_topic_with_approved_flag_is_born_accepted() -> None:
+    approvals = MemoryApprovals()
+    service = ApprovalService(approvals)
+    created = service.create_for_topic(
+        client_id="client-1",
+        topic_id="topic-9",
+        category_id="maintenance",
+        title="Mantención",
+        description="Creado por el propietario.",
+        approved=True,
+    )
+    assert created.status == APPROVAL_STATUS_APPROVED
+    assert created.topic_id == "topic-9"
+
+
 def test_owner_approve_moves_topic_to_doing() -> None:
     approvals = MemoryApprovals()
     topics = MemoryTopics()
