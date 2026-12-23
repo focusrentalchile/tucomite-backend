@@ -19,6 +19,14 @@ class UpdateAccountProfileRequest(BaseModel):
     identification_number: str = Field(min_length=3, max_length=20)
 
 
+class ChangeAccountPasswordRequest(BaseModel):
+    """Current password as proof, plus the new password twice."""
+
+    current_password: str = Field(min_length=1, max_length=255)
+    password: str = Field(min_length=8, max_length=128)
+    password_confirm: str = Field(min_length=8, max_length=128)
+
+
 class AccountProfileResponse(BaseModel):
     """Profile fields shown on the Cuenta screen."""
 

@@ -1,20 +1,24 @@
 """Account endpoints. Only the building owner (client role) may close the account."""
 
 import io
+from dataclasses import replace
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import Actor, get_account_service, get_current_actor
 from app.core.database import get_db
 from app.domain.account import AccountAlreadyClosed, AccountNotClient, InvalidAccountPassword
+from app.repositories.access_repository import SqlAccessRepository
 from app.schemas.account import (
     AccountProfileResponse,
+    ChangeAccountPasswordRequest,
     CloseAccountRequest,
     UpdateAccountProfileRequest,
 )
 from app.services.account_service import AccountService
+from app.utils.passwords import hash_password, verify_password
 
 router = APIRouter(prefix="/account", tags=["account"])
 
@@ -72,6 +76,25 @@ def update_account_profile(
         user.avatar_url,
         user.rut or "",
     )
+
+
+@router.post("/password", status_code=204, response_class=Response)
+def change_account_password(
+    body: ChangeAccountPasswordRequest,
+    actor: Actor = Depends(get_current_actor),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Change the signed-in person's password after checking the current one."""
+    if body.password != body.password_confirm:
+        raise HTTPException(status_code=422, detail="Passwords do not match.")
+    access = SqlAccessRepository(db)
+    user = access.get_user(actor.user_id)
+    if user is None or user.account_closed_at:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(status_code=403, detail="Invalid password.")
+    access.save_user(replace(user, password_hash=hash_password(body.password), must_change_password=False))
+    return Response(status_code=204)
 
 
 @router.post("/close", response_class=StreamingResponse)

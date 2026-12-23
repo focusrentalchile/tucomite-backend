@@ -28,6 +28,8 @@ def _create_building() -> tuple[str, str]:
             "name": f"Edificio Baja {uuid.uuid4().hex[:6]}",
             "email": owner_email,
             "password": OWNER_PASSWORD,
+            "responsible_rut": "12.345.678-5",
+            "building_rut": "76.123.456-0",
             "license_starts_at": "2026-01-01",
             "license_ends_at": "2027-12-31",
         },
@@ -90,6 +92,58 @@ def test_committee_member_can_update_own_profile() -> None:
     assert body["last_name"] == "Demo"
     assert body["full_name"] == "Comité Demo"
     assert body["identification_number"] == "11111111-1"
+
+
+def test_owner_changes_password_with_the_current_one() -> None:
+    owner_email, _ = _create_building()
+    assert _login(owner_email, OWNER_PASSWORD).status_code == 200
+
+    wrong = client.post(
+        "/api/v1/account/password",
+        json={
+            "current_password": "incorrecta",
+            "password": "nueva-clave-1",
+            "password_confirm": "nueva-clave-1",
+        },
+    )
+    assert wrong.status_code == 403
+    mismatch = client.post(
+        "/api/v1/account/password",
+        json={
+            "current_password": OWNER_PASSWORD,
+            "password": "nueva-clave-1",
+            "password_confirm": "otra-clave-1",
+        },
+    )
+    assert mismatch.status_code == 422
+
+    changed = client.post(
+        "/api/v1/account/password",
+        json={
+            "current_password": OWNER_PASSWORD,
+            "password": "nueva-clave-1",
+            "password_confirm": "nueva-clave-1",
+        },
+    )
+    assert changed.status_code == 204, changed.text
+    client.post("/api/v1/auth/logout")
+    assert _login(owner_email, OWNER_PASSWORD).status_code != 200
+    assert _login(owner_email, "nueva-clave-1").status_code == 200
+
+
+def test_password_change_requires_a_session() -> None:
+    client.post("/api/v1/auth/logout")
+
+    response = client.post(
+        "/api/v1/account/password",
+        json={
+            "current_password": "x",
+            "password": "nueva-clave-1",
+            "password_confirm": "nueva-clave-1",
+        },
+    )
+
+    assert response.status_code == 401
 
 
 def test_close_requires_a_session() -> None:
