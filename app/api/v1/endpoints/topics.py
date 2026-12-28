@@ -467,9 +467,6 @@ def list_topic_assignees(
         role = roles.get(user.role_id)
         if role is not None and role.system:
             continue
-        # Assistants share the administrator inbox; they are not selectable assignees.
-        if role is not None and role.name.casefold() == "admin_assistant":
-            continue
         if actor.is_super_admin or (actor.client_id and user.client_id == actor.client_id):
             items.append(
                 UserResponse(
@@ -1085,15 +1082,10 @@ def move_topic(
         assignee = access.get_user(body.assignee_user_id)
         assignee_role = access.get_role(assignee.role_id) if assignee else None
         assignee_role_name = (assignee_role.name if assignee_role else "").casefold()
-        if assignee_role_name == "admin_assistant":
-            raise HTTPException(
-                status_code=422,
-                detail="Admin assistants are not selectable assignees; assign the administrator.",
-            )
-        # Gestión card for the building owner, administrator, or caretaker assignee.
+        # Gestión card for the building owner, administrator, assistant, or caretaker.
         should_open_management = client is not None and (
             body.assignee_user_id == client.admin_user_id
-            or assignee_role_name in {"administrator", "caretaker"}
+            or assignee_role_name in {"administrator", "admin_assistant", "caretaker"}
         )
         if should_open_management:
             actor_user = access.get_user(actor.user_id)

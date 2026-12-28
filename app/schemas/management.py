@@ -49,6 +49,8 @@ class ManagementTaskResponse(BaseModel):
     priority_id: int
     due_date: str | None = None
     assignee_user_id: str | None = None
+    assignee_name: str | None = None
+    assignee_role_key: str | None = None
     topic_id: str | None = None
     topic_completion_submitted_at: str | None = None
     topic_completion_note: str | None = None

@@ -264,6 +264,8 @@ def _task_response(
     topic_completion_round: int = 1,
     topic_completion_rounds: list[TopicCompletionRoundResponse] | None = None,
     topic_confirmations: list[TopicConfirmationResponse] | None = None,
+    assignee_name: str | None = None,
+    assignee_role_key: str | None = None,
 ) -> ManagementTaskResponse:
     return ManagementTaskResponse(
         id=ticket.id,
@@ -276,6 +278,8 @@ def _task_response(
         priority_id=ticket.priority_id,
         due_date=ticket.due_date,
         assignee_user_id=ticket.assignee_user_id,
+        assignee_name=assignee_name,
+        assignee_role_key=assignee_role_key,
         topic_id=ticket.topic_id,
         topic_completion_submitted_at=topic_completion_submitted_at,
         topic_completion_note=topic_completion_note,
@@ -290,7 +294,13 @@ def _task_response(
     )
 
 
-def _task_response_from_snapshot(ticket, snapshot: dict | None) -> ManagementTaskResponse:
+def _task_response_from_snapshot(
+    ticket,
+    snapshot: dict | None,
+    *,
+    assignee_name: str | None = None,
+    assignee_role_key: str | None = None,
+) -> ManagementTaskResponse:
     data = snapshot or {}
     return _task_response(
         ticket,
@@ -299,7 +309,26 @@ def _task_response_from_snapshot(ticket, snapshot: dict | None) -> ManagementTas
         topic_completion_round=data.get("round", 1),
         topic_completion_rounds=data.get("rounds") or [],
         topic_confirmations=data.get("confirmations") or [],
+        assignee_name=assignee_name,
+        assignee_role_key=assignee_role_key,
     )
+
+
+def _assignee_labels(db: Session, tasks: list) -> dict[str, tuple[str, str]]:
+    """Map assignee user ids to display name and role key."""
+    access = SqlAccessRepository(db)
+    roles = {role.id: role.name for role in access.list_roles()}
+    labels: dict[str, tuple[str, str]] = {}
+    for task in tasks:
+        user_id = getattr(task, "assignee_user_id", None)
+        if not user_id or user_id in labels:
+            continue
+        user = access.get_user(user_id)
+        if user is None:
+            labels[user_id] = ("", "")
+            continue
+        labels[user_id] = (user.full_name or "", roles.get(user.role_id, ""))
+    return labels
 
 
 def _tasks_response(db: Session, tasks: list) -> list[ManagementTaskResponse]:
@@ -317,17 +346,26 @@ def _tasks_response(db: Session, tasks: list) -> list[ManagementTaskResponse]:
         )
     except Exception:
         completion = {}
+    labels = _assignee_labels(db, tasks)
     items: list[ManagementTaskResponse] = []
     for item in tasks:
+        assignee_id = getattr(item, "assignee_user_id", None) or ""
+        assignee_name, assignee_role_key = labels.get(assignee_id, ("", ""))
+        name = assignee_name or None
+        role_key = assignee_role_key or None
         try:
             items.append(
                 _task_response_from_snapshot(
                     item,
                     completion.get(item.topic_id) if item.topic_id else None,
+                    assignee_name=name,
+                    assignee_role_key=role_key,
                 ),
             )
         except Exception:
-            items.append(_task_response(item))
+            items.append(
+                _task_response(item, assignee_name=name, assignee_role_key=role_key),
+            )
     return items
 
 
@@ -387,8 +425,8 @@ def _actor_role_name(db: Session, actor: Actor) -> str:
     return (role.name if role else "").casefold()
 
 
-def _administrator_user_ids_for_client(db: Session, client_id: str | None) -> set[str]:
-    """User ids with the administrator role in one building."""
+def _shared_inbox_user_ids_for_client(db: Session, client_id: str | None) -> set[str]:
+    """Administrator and assistant user ids that share one Gestión inbox."""
     if not client_id:
         return set()
     access = SqlAccessRepository(db)
@@ -398,12 +436,12 @@ def _administrator_user_ids_for_client(db: Session, client_id: str | None) -> se
         for user in access.list_users()
         if user.client_id == client_id
         and (role := roles.get(user.role_id)) is not None
-        and role.name.casefold() == "administrator"
+        and role.name.casefold() in {"administrator", "admin_assistant"}
     }
 
 
 def _filter_tasks_for_admin_assistant(db: Session, tasks: list) -> list:
-    """Assistants only see Gestión cards assigned to the building administrator."""
+    """Assistants see Gestión cards assigned to the administrator or an assistant."""
     cache: dict[str, set[str]] = {}
     filtered = []
     for task in tasks:
@@ -412,7 +450,7 @@ def _filter_tasks_for_admin_assistant(db: Session, tasks: list) -> list:
             continue
         client_id = getattr(task, "client_id", None) or ""
         if client_id not in cache:
-            cache[client_id] = _administrator_user_ids_for_client(db, client_id)
+            cache[client_id] = _shared_inbox_user_ids_for_client(db, client_id)
         if assignee_id in cache[client_id]:
             filtered.append(task)
     return filtered
