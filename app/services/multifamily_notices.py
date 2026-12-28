@@ -101,15 +101,18 @@ def send_notice_emails(
             continue
         sent_to.add(email.casefold())
         name = escape((user.full_name or email).strip())
-        html = f"""
-        <div style="font-family:Arial,sans-serif;color:#1a1a1a;line-height:1.5">
-          <h2 style="margin:0 0 12px">{escape(title)}</h2>
-          <p>Hola {name},</p>
-          <p>{escape(body)}</p>
-          <p><strong>{escape(detail)}</strong></p>
-          <p><a href="{escape(link_url)}">{escape(link_label)}</a></p>
-        </div>
+        from app.services.email_service import wrap_professional_email
+
+        inner = f"""
+          <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola {name}:</p>
+          <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#0f2d6b;">{escape(title)}</p>
+          <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">{escape(body)}</p>
+          <p style="margin:0 0 18px;font-size:15px;line-height:1.6;"><strong>{escape(detail)}</strong></p>
+          <p style="margin:0 0 8px;">
+            <a href="{escape(link_url)}" style="display:inline-block;padding:12px 22px;background:#0f2d6b;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;">{escape(link_label)}</a>
+          </p>
         """
+        html = wrap_professional_email(title=title, inner_html=inner)
         try:
             send_html_email(to_email=email, subject=subject, html_body=html, smtp=smtp)
             sent += 1

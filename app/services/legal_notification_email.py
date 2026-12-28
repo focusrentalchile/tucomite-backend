@@ -42,29 +42,17 @@ def _html(*, title: str, intro: str, case_title: str, detail: str) -> str:
     safe_intro = html.escape(intro)
     safe_case = html.escape(case_title)
     safe_detail = html.escape(detail).replace("\n", "<br />")
-    return f"""<!DOCTYPE html>
-<html lang="es">
-<head><meta charset="utf-8" /><title>{safe_title}</title></head>
-<body style="margin:0;padding:0;background:#f4f6fb;font-family:Arial,Helvetica,sans-serif;color:#001545;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f6fb;padding:24px 12px;">
-    <tr><td align="center">
-      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#ffffff;border:1px solid #d9e0ef;border-radius:16px;overflow:hidden;">
-        <tr><td style="padding:28px 28px 12px;background:#001545;color:#ffffff;">
-          <div style="font-size:22px;font-weight:700;">Tu Comité</div>
-          <div style="margin-top:6px;font-size:14px;opacity:0.85;">Consulta legal</div>
-        </td></tr>
-        <tr><td style="padding:28px;">
-          <p style="margin:0 0 16px;font-size:16px;line-height:1.5;">{safe_intro}</p>
-          <p style="margin:0 0 8px;font-size:15px;font-weight:700;">{safe_case}</p>
-          <div style="margin:0;padding:16px 18px;border-left:4px solid #1554d1;background:#f0f4fc;border-radius:8px;font-size:15px;line-height:1.55;">
+    from app.services.email_service import wrap_professional_email
+
+    inner = f"""
+          <p style="margin:0 0 8px;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#64748b;">Consulta legal</p>
+          <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">{safe_intro}</p>
+          <p style="margin:0 0 8px;font-size:15px;font-weight:700;color:#0f2d6b;">{safe_case}</p>
+          <div style="margin:0;padding:16px 18px;border-left:3px solid #0f2d6b;background:#f8fafc;font-size:15px;line-height:1.55;">
             {safe_detail}
           </div>
-        </td></tr>
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>"""
+    """
+    return wrap_professional_email(title=title, inner_html=inner)
 
 
 def send_legal_inbox_email(

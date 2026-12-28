@@ -1,5 +1,7 @@
 """Load, update, render, and send platform email templates."""
 
+import html
+
 from app.domain.email_templates import (
     ROLE_TO_TEMPLATE,
     EmailTemplateNotFound,
@@ -70,33 +72,40 @@ class EmailTemplateService:
         project_description: str = "",
         project_url: str = "",
         project_due_date: str = "",
+        opinion_body: str = "",
     ) -> tuple[str, str]:
         """Replace placeholders in subject and HTML."""
         cleaned_site = site_url.strip() or "https://tucomite.cl"
-        mapping = {
+        text_values = {
             "{{name}}": name.strip() or "hola",
             "{{building_name}}": building_name.strip() or "tu edificio",
-            "{{invite_url}}": invite_url.strip() or cleaned_site.rstrip("/") + "/login",
-            "{{site_url}}": cleaned_site,
-            "{{logo_url}}": logo_url.strip() or "https://tucomite.cl/logo-email.png",
             "{{email}}": login_email.strip(),
             "{{password}}": temporary_password,
             "{{topic_title}}": topic_title.strip() or "Tema",
             "{{topic_description}}": topic_description.strip() or "Sin descripción.",
             "{{topic_status}}": topic_status.strip() or "Sin estado",
             "{{previous_status}}": previous_status.strip() or "Sin estado",
-            "{{topic_url}}": topic_url.strip() or "https://admin.tucomite.cl/topics",
             "{{actor_name}}": actor_name.strip() or "Alguien del comité",
             "{{project_title}}": project_title.strip() or "Iniciativa",
             "{{project_description}}": project_description.strip() or "Sin descripción.",
-            "{{project_url}}": project_url.strip() or "https://admin.tucomite.cl/projects",
             "{{project_due_date}}": project_due_date.strip() or "Sin fecha límite",
+            "{{opinion_body}}": opinion_body.strip() or "Sin comentario.",
+        }
+        url_values = {
+            "{{invite_url}}": invite_url.strip() or cleaned_site.rstrip("/") + "/login",
+            "{{site_url}}": cleaned_site,
+            "{{logo_url}}": logo_url.strip() or "https://tucomite.cl/logo-email.png",
+            "{{topic_url}}": topic_url.strip() or "https://admin.tucomite.cl/topics",
+            "{{project_url}}": project_url.strip() or "https://admin.tucomite.cl/projects",
         }
         subject = template.subject
         body = template.html_body
-        for key, value in mapping.items():
+        for key, value in {**text_values, **url_values}.items():
             subject = subject.replace(key, value)
-            body = body.replace(key, value)
+        for key, value in text_values.items():
+            body = body.replace(key, html.escape(value).replace("\n", "<br />"))
+        for key, value in url_values.items():
+            body = body.replace(key, html.escape(value, quote=True))
         return subject, body
 
     def send_by_key(
@@ -121,6 +130,7 @@ class EmailTemplateService:
         project_description: str = "",
         project_url: str = "",
         project_due_date: str = "",
+        opinion_body: str = "",
         smtp: SmtpDeliveryConfig | None = None,
         raise_on_error: bool = False,
     ) -> bool:
@@ -147,6 +157,7 @@ class EmailTemplateService:
             project_description=project_description,
             project_url=project_url,
             project_due_date=project_due_date,
+            opinion_body=opinion_body,
         )
         try:
             send_html_email(

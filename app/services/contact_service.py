@@ -14,6 +14,7 @@ from app.services.email_service import (
     SmtpDeliveryConfig,
     send_html_email,
     smtp_config_from_env,
+    wrap_professional_email,
 )
 from app.services.support_service import SupportService
 
@@ -41,21 +42,15 @@ def _build_contact_notify_html(
     safe_email = html.escape(email)
     safe_subject = html.escape(subject or "Consulta desde el sitio")
     safe_message = html.escape(message).replace("\n", "<br />")
-    return f"""<!DOCTYPE html>
-<html lang="es">
-<head><meta charset="utf-8" /><title>Nuevo contacto</title></head>
-<body style="margin:0;padding:24px;background:#f4f6fb;font-family:Arial,Helvetica,sans-serif;color:#001545;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #d9e0ef;border-radius:16px;">
-    <tr><td style="padding:24px;background:#001545;color:#fff;font-size:20px;font-weight:700;">Tu Comité · Contacto web</td></tr>
-    <tr><td style="padding:24px;">
-      <p style="margin:0 0 12px;font-size:16px;"><strong>Asunto:</strong> {safe_subject}</p>
-      <p style="margin:0 0 8px;font-size:15px;"><strong>Nombre:</strong> {safe_name}</p>
-      <p style="margin:0 0 16px;font-size:15px;"><strong>Correo:</strong> {safe_email}</p>
-      <div style="padding:16px;border-left:4px solid #1554d1;background:#f0f4fc;border-radius:8px;font-size:15px;line-height:1.55;">{safe_message}</div>
-    </td></tr>
-  </table>
-</body>
-</html>"""
+    inner = f"""
+      <p style="margin:0 0 8px;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#64748b;">Contacto web</p>
+      <p style="margin:0 0 16px;font-size:20px;line-height:1.35;font-weight:700;color:#0f2d6b;">Nuevo mensaje</p>
+      <p style="margin:0 0 12px;font-size:15px;line-height:1.55;"><strong>Asunto:</strong> {safe_subject}</p>
+      <p style="margin:0 0 8px;font-size:15px;line-height:1.55;"><strong>Nombre:</strong> {safe_name}</p>
+      <p style="margin:0 0 16px;font-size:15px;line-height:1.55;"><strong>Correo:</strong> {safe_email}</p>
+      <div style="padding:16px 18px;border-left:3px solid #0f2d6b;background:#f8fafc;font-size:15px;line-height:1.55;">{safe_message}</div>
+    """
+    return wrap_professional_email(title="Nuevo contacto", inner_html=inner)
 
 
 class ContactService:

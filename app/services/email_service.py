@@ -46,48 +46,39 @@ def smtp_configured(config: SmtpDeliveryConfig | None = None) -> bool:
     return bool(cfg.host.strip() and cfg.from_address.strip())
 
 
-def build_support_reply_html(*, visitor_name: str, reply_body: str, site_url: str) -> str:
-    """Branded HTML body for a public contact reply."""
-    safe_name = html.escape(visitor_name.strip() or "hola")
-    safe_body = html.escape(reply_body).replace("\n", "<br />")
-    safe_url = html.escape(site_url.strip() or "https://tucomite.cl")
+def wrap_professional_email(*, title: str, inner_html: str, site_url: str = "https://tucomite.cl") -> str:
+    """Shared professional chrome for emails that are not stored as templates."""
+    safe_title = html.escape(title)
+    safe_url = html.escape((site_url or "https://tucomite.cl").rstrip("/"))
+    logo = f"{safe_url}/logo-email.png"
     return f"""<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Respuesta de Tu Comité</title>
+  <title>{safe_title}</title>
 </head>
-<body style="margin:0;padding:0;background:#f4f6fb;font-family:Arial,Helvetica,sans-serif;color:#001545;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f6fb;padding:24px 12px;">
+<body style="margin:0;padding:0;background:#f3f5f8;font-family:Arial,Helvetica,sans-serif;color:#1b2430;">
+  <!-- email-shell-v3 -->
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f5f8;padding:32px 12px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#ffffff;border:1px solid #d9e0ef;border-radius:16px;overflow:hidden;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border:1px solid #e2e8f0;">
+          <tr><td style="height:4px;background:#0f2d6b;font-size:0;line-height:0;">&nbsp;</td></tr>
           <tr>
-            <td style="padding:28px 28px 12px;background:#001545;color:#ffffff;">
-              <div style="font-size:22px;font-weight:700;letter-spacing:0.02em;">Tu Comité</div>
-              <div style="margin-top:6px;font-size:14px;opacity:0.85;">Tu comunidad, mejor conectada</div>
+            <td style="padding:28px 36px 18px;border-bottom:1px solid #e8edf3;">
+              <img src="{logo}" alt="TuComité" width="148" style="display:block;max-width:148px;height:auto;border:0;" />
+              <div style="margin-top:10px;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#64748b;">Tu comunidad, mejor conectada</div>
             </td>
           </tr>
           <tr>
-            <td style="padding:28px;">
-              <p style="margin:0 0 16px;font-size:16px;line-height:1.5;">Hola {safe_name},</p>
-              <p style="margin:0 0 12px;font-size:16px;line-height:1.5;">Respondimos tu mensaje:</p>
-              <div style="margin:0 0 24px;padding:16px 18px;border-left:4px solid #1554d1;background:#f0f4fc;border-radius:8px;font-size:15px;line-height:1.55;">
-                {safe_body}
-              </div>
-              <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 auto 8px;">
-                <tr>
-                  <td align="center" bgcolor="#1554d1" style="border-radius:10px;">
-                    <a href="{safe_url}" style="display:inline-block;padding:12px 22px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;">
-                      Ir a Tu Comité
-                    </a>
-                  </td>
-                </tr>
-              </table>
-              <p style="margin:20px 0 0;font-size:13px;line-height:1.45;color:#5a6a8a;">
-                Si no enviaste este mensaje, puedes ignorar este correo.
-              </p>
+            <td style="padding:32px 36px 12px;">{inner_html}</td>
+          </tr>
+          <tr>
+            <td style="padding:20px 36px 28px;border-top:1px solid #e8edf3;background:#f8fafc;">
+              <p style="margin:0 0 4px;font-size:13px;line-height:1.5;color:#1b2430;"><strong>Equipo TuComité</strong></p>
+              <p style="margin:0 0 10px;font-size:13px;"><a href="{safe_url}" style="color:#0f2d6b;text-decoration:none;">tucomite.cl</a></p>
+              <p style="margin:0;font-size:12px;line-height:1.45;color:#64748b;">Este mensaje fue enviado por TuComité. Si no esperabas este correo, puedes ignorarlo.</p>
             </td>
           </tr>
         </table>
@@ -96,6 +87,24 @@ def build_support_reply_html(*, visitor_name: str, reply_body: str, site_url: st
   </table>
 </body>
 </html>"""
+
+
+def build_support_reply_html(*, visitor_name: str, reply_body: str, site_url: str) -> str:
+    """Branded HTML body for a public contact reply."""
+    safe_name = html.escape(visitor_name.strip() or "hola")
+    safe_body = html.escape(reply_body).replace("\n", "<br />")
+    safe_url = html.escape(site_url.strip() or "https://tucomite.cl")
+    inner = f"""
+              <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola {safe_name}:</p>
+              <p style="margin:0 0 12px;font-size:16px;line-height:1.55;">Respondimos tu mensaje:</p>
+              <div style="margin:0 0 24px;padding:16px 18px;border-left:3px solid #0f2d6b;background:#f8fafc;font-size:15px;line-height:1.55;">
+                {safe_body}
+              </div>
+              <p style="margin:0 0 8px;">
+                <a href="{safe_url}" style="display:inline-block;padding:12px 22px;background:#0f2d6b;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;">Ir a TuComité</a>
+              </p>
+    """
+    return wrap_professional_email(title="Respuesta de TuComité", inner_html=inner, site_url=site_url)
 
 
 def format_from_header(from_address: str, display_name: str = "TuComité") -> str:

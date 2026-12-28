@@ -11,6 +11,7 @@ from app.domain.email_templates import (
     TEMPLATE_TOPIC_CREATED,
     TEMPLATE_TOPIC_DELETED,
     TEMPLATE_TOPIC_NO_CONSENSUS,
+    TEMPLATE_TOPIC_MENTION,
     TEMPLATE_TOPIC_OPINION,
     TEMPLATE_TOPIC_PARTICIPANT_ADDED,
     TEMPLATE_TOPIC_RESULTADO_VOTE,
@@ -53,6 +54,7 @@ NOTICE_KIND_TOPIC_OPINION = "topic_opinion"
 NOTICE_KIND_TOPIC_ASSIGN_READY = "topic_assign_ready"
 NOTICE_KIND_TOPIC_NO_CONSENSUS = "topic_no_consensus"
 NOTICE_KIND_TOPIC_PARTICIPANT = "topic_participant_added"
+NOTICE_KIND_TOPIC_MENTION = "topic_mention"
 
 # Roles / permissions that work the Temas board (not only voting seats).
 _TEMAS_PERMISSIONS = frozenset({"matters.create", "matters.comment", "agreements.vote"})
@@ -427,6 +429,7 @@ def notify_topic_opinion(
     author_name: str,
     client_id: str | None,
     send_email: bool = False,
+    opinion_body: str = "",
 ) -> int:
     """In-app bell for every new opinion; email only when the debate starts (first opinion)."""
     resolved_client = client_id or topic.client_id
@@ -449,23 +452,105 @@ def notify_topic_opinion(
                 else f"{actor} opinó en «{topic.title}»."
             ),
         )
-    if not send_email:
-        return notices
-    exclude_emails: set[str] = set()
-    author = SqlAccessRepository(db).get_user(author_id)
-    if author is not None:
-        email = (author.email or "").strip()
-        if email:
-            exclude_emails.add(email)
-    emails = _send_to_committee(
+    emails = 0
+    if send_email:
+        exclude_emails: set[str] = set()
+        author = SqlAccessRepository(db).get_user(author_id)
+        if author is not None:
+            email = (author.email or "").strip()
+            if email:
+                exclude_emails.add(email)
+        emails = _send_to_committee(
+            db,
+            template_key=TEMPLATE_TOPIC_OPINION,
+            client_id=resolved_client,
+            actor_name=actor,
+            topic=topic,
+            exclude_emails=exclude_emails,
+        )
+    mentions = notify_topic_mentions(
         db,
-        template_key=TEMPLATE_TOPIC_OPINION,
-        client_id=resolved_client,
-        actor_name=actor,
         topic=topic,
-        exclude_emails=exclude_emails,
+        author_id=author_id,
+        author_name=actor,
+        client_id=resolved_client,
+        opinion_body=opinion_body,
     )
-    return notices + emails
+    return notices + emails + mentions
+
+
+def notify_topic_mentions(
+    db: Session,
+    *,
+    topic: TopicRecord,
+    author_id: str,
+    author_name: str,
+    client_id: str | None,
+    opinion_body: str,
+) -> int:
+    """Bell + email each person @mentioned in an opinion."""
+    from app.domain.opinion_mentions import mentioned_user_ids
+
+    resolved_client = client_id or topic.client_id
+    if not resolved_client:
+        return 0
+    access = SqlAccessRepository(db)
+    people = [
+        (user.id, user.full_name or "")
+        for user in access.list_users()
+        if user.client_id == resolved_client and not user.account_closed_at
+    ]
+    mentioned = [
+        user_id
+        for user_id in mentioned_user_ids(opinion_body, people)
+        if user_id != author_id
+    ]
+    if not mentioned:
+        return 0
+    actor = author_name or "Alguien del comité"
+    notices = _add_in_app_notices(
+        db,
+        user_ids=mentioned,
+        kind=NOTICE_KIND_TOPIC_MENTION,
+        title="Te mencionaron en un tema",
+        body=f"{actor} te mencionó en «{topic.title}».",
+    )
+    try:
+        smtp, site_url, logo_url, mailer = _smtp_and_mailer(db)
+    except Exception:  # noqa: BLE001
+        logger.exception("Mention email skipped: could not load mail settings")
+        return notices
+    building = _building_name(db, resolved_client)
+    sent = 0
+    for user_id in mentioned:
+        person = access.get_user(user_id)
+        if person is None:
+            continue
+        email = (person.email or "").strip()
+        if not email:
+            continue
+        try:
+            ok = mailer.send_by_key(
+                template_key=TEMPLATE_TOPIC_MENTION,
+                to_email=email,
+                name=(person.full_name or email).strip(),
+                building_name=building,
+                site_url=site_url,
+                logo_url=logo_url,
+                topic_title=topic.title,
+                topic_description=(topic.description or "").strip() or "Sin descripción.",
+                topic_url=ADMIN_TOPICS_URL,
+                actor_name=actor,
+                opinion_body=(opinion_body or "").strip() or "Sin comentario.",
+                smtp=smtp,
+                raise_on_error=True,
+            )
+        except Exception:  # noqa: BLE001 — never block writing an opinion on mail
+            logger.exception("Mention email failed for %s", email)
+            continue
+        if ok:
+            sent += 1
+    return notices + sent
 
 
 def notify_topic_assign_ready(

@@ -12,4 +12,5 @@ def test_support_reply_html_includes_button_and_body() -> None:
     assert "Hola Ana" in html
     assert "Te contactamos pronto" in html
     assert 'href="https://tucomite.cl"' in html
-    assert "Ir a Tu Comité" in html
+    assert "Ir a TuComité" in html
+    assert "email-shell-v3" in html

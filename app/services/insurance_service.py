@@ -12,6 +12,7 @@ from app.services.email_service import (
     SmtpDeliveryConfig,
     send_html_email,
     smtp_config_from_env,
+    wrap_professional_email,
 )
 
 logger = logging.getLogger(__name__)
@@ -40,66 +41,43 @@ def build_insurance_quote_html(
     safe_phone = html.escape(phone.strip())
     safe_building = html.escape(building_name.strip()) if building_name.strip() else "—"
     policy_label = "Sí (archivo adjunto)" if has_policy else "No adjuntó póliza"
-    return f"""<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Nueva cotización de seguros</title>
-</head>
-<body style="margin:0;padding:0;background:#f4f6fb;font-family:Arial,Helvetica,sans-serif;color:#001545;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f6fb;padding:24px 12px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border:1px solid #d9e0ef;border-radius:16px;overflow:hidden;">
-          <tr>
-            <td style="padding:28px 28px 16px;background:#001545;color:#ffffff;">
-              <div style="font-size:22px;font-weight:700;letter-spacing:0.02em;">Tu Comité</div>
-              <div style="margin-top:6px;font-size:14px;opacity:0.9;">Cotización · Seguros Las Condes</div>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:28px;">
-              <p style="margin:0 0 18px;font-size:16px;line-height:1.5;">
-                Llegó una nueva solicitud de cotización desde el admin de Tu Comité.
+    inner = f"""
+              <p style="margin:0 0 8px;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#64748b;">Cotización · Seguros Las Condes</p>
+              <p style="margin:0 0 16px;font-size:20px;line-height:1.35;font-weight:700;color:#0f2d6b;">Nueva solicitud de cotización</p>
+              <p style="margin:0 0 18px;font-size:16px;line-height:1.55;">
+                Llegó una nueva solicitud de cotización desde el admin de TuComité.
               </p>
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-size:15px;line-height:1.5;">
                 <tr>
-                  <td style="padding:10px 0;border-bottom:1px solid #e8eef8;width:38%;color:#5a6a8a;font-weight:600;">Seguro a cotizar</td>
-                  <td style="padding:10px 0;border-bottom:1px solid #e8eef8;">{safe_need}</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #e8edf3;width:38%;color:#64748b;font-weight:600;">Seguro a cotizar</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #e8edf3;">{safe_need}</td>
                 </tr>
                 <tr>
-                  <td style="padding:10px 0;border-bottom:1px solid #e8eef8;color:#5a6a8a;font-weight:600;">Nombre y apellido</td>
-                  <td style="padding:10px 0;border-bottom:1px solid #e8eef8;">{safe_name}</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #e8edf3;color:#64748b;font-weight:600;">Nombre y apellido</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #e8edf3;">{safe_name}</td>
                 </tr>
                 <tr>
-                  <td style="padding:10px 0;border-bottom:1px solid #e8eef8;color:#5a6a8a;font-weight:600;">Correo</td>
-                  <td style="padding:10px 0;border-bottom:1px solid #e8eef8;"><a href="mailto:{safe_email}" style="color:#1554d1;">{safe_email}</a></td>
+                  <td style="padding:10px 0;border-bottom:1px solid #e8edf3;color:#64748b;font-weight:600;">Correo</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #e8edf3;"><a href="mailto:{safe_email}" style="color:#0f2d6b;">{safe_email}</a></td>
                 </tr>
                 <tr>
-                  <td style="padding:10px 0;border-bottom:1px solid #e8eef8;color:#5a6a8a;font-weight:600;">Teléfono</td>
-                  <td style="padding:10px 0;border-bottom:1px solid #e8eef8;">{safe_phone}</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #e8edf3;color:#64748b;font-weight:600;">Teléfono</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #e8edf3;">{safe_phone}</td>
                 </tr>
                 <tr>
-                  <td style="padding:10px 0;border-bottom:1px solid #e8eef8;color:#5a6a8a;font-weight:600;">Edificio</td>
-                  <td style="padding:10px 0;border-bottom:1px solid #e8eef8;">{safe_building}</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #e8edf3;color:#64748b;font-weight:600;">Edificio</td>
+                  <td style="padding:10px 0;border-bottom:1px solid #e8edf3;">{safe_building}</td>
                 </tr>
                 <tr>
-                  <td style="padding:10px 0;color:#5a6a8a;font-weight:600;">Póliza anterior</td>
+                  <td style="padding:10px 0;color:#64748b;font-weight:600;">Póliza anterior</td>
                   <td style="padding:10px 0;">{html.escape(policy_label)}</td>
                 </tr>
               </table>
-              <p style="margin:22px 0 0;font-size:13px;line-height:1.45;color:#5a6a8a;">
+              <p style="margin:22px 0 0;font-size:13px;line-height:1.45;color:#64748b;">
                 Responde al correo del solicitante para continuar la cotización.
               </p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>"""
+    """
+    return wrap_professional_email(title="Nueva cotización de seguros", inner_html=inner)
 
 
 class InsuranceQuoteService:

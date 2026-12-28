@@ -22,6 +22,7 @@ from app.domain.email_templates import (
     TEMPLATE_TOPIC_PARTICIPANT_ADDED,
     TEMPLATE_TOPIC_DELETED,
     TEMPLATE_TOPIC_OPINION,
+    TEMPLATE_TOPIC_MENTION,
     TEMPLATE_TOPIC_RESULTADO_VOTE,
     TEMPLATE_TOPIC_STATUS_CHANGED,
 )
@@ -34,7 +35,7 @@ def _shell(
     logo_alt: str = "TuComité",
     tagline: str = "Tu comunidad, mejor conectada",
     team_label: str = "Equipo TuComité",
-    footer_note: str = "Comunidades mejor conectadas.",
+    footer_note: str = "Este mensaje fue enviado por TuComité. Si no esperabas este correo, puedes ignorarlo.",
 ) -> str:
     """Wrap body content in a professional TuComité email chrome with logo."""
     return f"""<!DOCTYPE html>
@@ -44,27 +45,31 @@ def _shell(
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>{title}</title>
 </head>
-<body style="margin:0;padding:0;background:#eef2f8;font-family:Arial,Helvetica,sans-serif;color:#001545;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef2f8;padding:28px 12px;">
+<body style="margin:0;padding:0;background:#f3f5f8;font-family:Arial,Helvetica,sans-serif;color:#1b2430;">
+  <!-- email-shell-v3 -->
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f5f8;padding:32px 12px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border:1px solid #d5deee;border-radius:18px;overflow:hidden;box-shadow:0 8px 24px rgba(0,21,69,0.08);">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border:1px solid #e2e8f0;">
           <tr>
-            <td style="padding:26px 28px 18px;background:linear-gradient(135deg,#001545 0%,#0b2f7a 100%);text-align:center;">
-              <img src="{{{{logo_url}}}}" alt="{logo_alt}" width="168" style="display:block;margin:0 auto 10px;max-width:168px;height:auto;border:0;" />
-              <div style="font-size:13px;letter-spacing:0.04em;color:rgba(255,255,255,0.86);">{tagline}</div>
+            <td style="height:4px;background:#0f2d6b;font-size:0;line-height:0;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td style="padding:28px 36px 18px;border-bottom:1px solid #e8edf3;">
+              <img src="{{{{logo_url}}}}" alt="{logo_alt}" width="148" style="display:block;max-width:148px;height:auto;border:0;" />
+              <div style="margin-top:10px;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#64748b;">{tagline}</div>
             </td>
           </tr>
           <tr>
-            <td style="padding:28px 28px 10px;">
+            <td style="padding:32px 36px 12px;font-family:Arial,Helvetica,sans-serif;color:#1b2430;">
               {inner}
             </td>
           </tr>
           <tr>
-            <td style="padding:8px 28px 28px;">
-              <p style="margin:0 0 6px;font-size:15px;line-height:1.5;color:#001545;"><strong>{team_label}</strong></p>
-              <p style="margin:0 0 4px;font-size:14px;line-height:1.45;"><a href="{{{{site_url}}}}" style="color:#1554d1;text-decoration:none;">tucomite.cl</a></p>
-              <p style="margin:10px 0 0;font-size:13px;line-height:1.4;color:#5a6a8a;font-style:italic;">{footer_note}</p>
+            <td style="padding:20px 36px 28px;border-top:1px solid #e8edf3;background:#f8fafc;">
+              <p style="margin:0 0 4px;font-size:13px;line-height:1.5;color:#1b2430;"><strong>{team_label}</strong></p>
+              <p style="margin:0 0 10px;font-size:13px;line-height:1.45;"><a href="{{{{site_url}}}}" style="color:#0f2d6b;text-decoration:none;">tucomite.cl</a></p>
+              <p style="margin:0;font-size:12px;line-height:1.45;color:#64748b;">{footer_note}</p>
             </td>
           </tr>
         </table>
@@ -78,11 +83,11 @@ def _shell(
 def _register_cta() -> str:
     """Primary CTA that opens the public /register?token=… link."""
     return """
-              <p style="margin:22px 0 10px;text-align:center;">
-                <a href="{{invite_url}}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#1554d1;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Regístrate</a>
+              <p style="margin:24px 0 12px;">
+                <a href="{{invite_url}}" style="display:inline-block;padding:12px 22px;background:#0f2d6b;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">Regístrate</a>
               </p>
-              <p style="margin:0 0 18px;font-size:14px;line-height:1.55;color:#5a6a8a;text-align:center;">Si el botón no funciona, abrí este enlace:<br />
-              <a href="{{invite_url}}" style="color:#1554d1;word-break:break-all;">{{invite_url}}</a></p>
+              <p style="margin:0 0 18px;font-size:13px;line-height:1.55;color:#64748b;">Si el botón no funciona, abre este enlace:<br />
+              <a href="{{invite_url}}" style="color:#0f2d6b;word-break:break-all;">{{invite_url}}</a></p>
 """
 
 
@@ -94,13 +99,13 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
             title="Invitación plataforma",
             inner="""
               <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola, {{name}}:</p>
-              <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#001545;">¡Bienvenido a TuComité!💙</p>
+              <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#001545;">Bienvenido a TuComité</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Nos alegra que tu comunidad sea parte de esta nueva forma de organizar, comunicar y gestionar las decisiones de su edificio.</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Sabemos que liderar un comité implica tiempo, compromiso y muchas conversaciones. Por eso creamos <strong>TuComité.cl</strong>, una plataforma diseñada para ayudarte a transformar esas conversaciones en decisiones claras, organizadas y con seguimiento.</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;"><strong>Como presidente del comité, serás quien dé el primer paso.</strong></p>
               <p style="margin:0 0 8px;font-size:15px;line-height:1.6;"><strong>Para comenzar:</strong></p>
               <p style="margin:22px 0;text-align:center;">
-                <a href="{{invite_url}}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#1554d1;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Regístrate</a>
+                <a href="{{invite_url}}" style="display:inline-block;padding:14px 28px;background:#0f2d6b;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Regístrate</a>
               </p>
               <ul style="margin:0 0 18px;padding-left:20px;font-size:15px;line-height:1.65;">
                 <li>Invita a los demás integrantes del comité.</li>
@@ -118,7 +123,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Estás participando en nuestras primeras experiencias con comunidades reales. Queremos escucharte, acompañarte y mejorar la herramienta junto a ustedes.</p>
               <p style="margin:0 0 8px;font-size:15px;line-height:1.6;">¿Necesitas ayuda para comenzar?</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Solicita una video llamada con nuestro equipo para guiarte y acompañarte:<br />
-              <a href="mailto:hola@tucomite.cl" style="color:#1554d1;">hola@tucomite.cl</a><br />
+              <a href="mailto:hola@tucomite.cl" style="color:#0f2d6b;">hola@tucomite.cl</a><br />
               +56 9 5801 6449</p>
               <p style="margin:0;font-size:15px;line-height:1.6;"><strong>Bienvenido a una gestión más simple, conectada y organizada.</strong></p>
             """,
@@ -135,16 +140,16 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
             footer_note="Edificios multifamily mejor conectados.",
             inner="""
               <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola, {{name}}:</p>
-              <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#001545;">¡Bienvenido a TuComité Multifamily!💙</p>
+              <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#001545;">Bienvenido a TuComité Multifamily</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Nos alegra que tu edificio forme parte de esta nueva forma de organizar, decidir y dar seguimiento a la operación de un multifamily con un solo propietario.</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">En un edificio 100% en arriendo no vota un comité: <strong>decide el Owner</strong> y ejecuta el Property Manager. Por eso <strong>TuComité Multifamily</strong> ordena el mismo flujo —abrir, decidir, dejar constancia y ver que se cumpla— con un solo aprobador.</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;"><strong>Como Owner, serás quien dé el primer paso.</strong></p>
               <p style="margin:0 0 8px;font-size:15px;line-height:1.6;"><strong>Para comenzar:</strong></p>
               <p style="margin:22px 0;text-align:center;">
-                <a href="{{invite_url}}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#1554d1;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Regístrate</a>
+                <a href="{{invite_url}}" style="display:inline-block;padding:14px 28px;background:#0f2d6b;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Regístrate</a>
               </p>
               <p style="margin:0 0 18px;font-size:14px;line-height:1.55;color:#5a6a8a;text-align:center;">Si el botón no funciona, abre este enlace:<br />
-              <a href="{{invite_url}}" style="color:#1554d1;word-break:break-all;">{{invite_url}}</a></p>
+              <a href="{{invite_url}}" style="color:#0f2d6b;word-break:break-all;">{{invite_url}}</a></p>
               <ul style="margin:0 0 18px;padding-left:20px;font-size:15px;line-height:1.65;">
                 <li>Completa el alta de tu edificio.</li>
                 <li>Más adelante podrás incorporar al Property Manager y al Landing Team.</li>
@@ -161,7 +166,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Estás participando en nuestras primeras experiencias con edificios reales. Queremos escucharte, acompañarte y mejorar la herramienta junto a ustedes.</p>
               <p style="margin:0 0 8px;font-size:15px;line-height:1.6;">¿Necesitas ayuda para comenzar?</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Solicita una video llamada con nuestro equipo para guiarte y acompañarte:<br />
-              <a href="mailto:hola@tucomite.cl" style="color:#1554d1;">hola@tucomite.cl</a><br />
+              <a href="mailto:hola@tucomite.cl" style="color:#0f2d6b;">hola@tucomite.cl</a><br />
               +56 9 5801 6449</p>
               <p style="margin:0;font-size:15px;line-height:1.6;"><strong>Bienvenido a una operación más simple, conectada y con seguimiento.</strong></p>
             """,
@@ -201,7 +206,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;"><strong>Menos retrabajo. Más seguimiento. El Owner decide; tú ejecutas.</strong></p>
               <p style="margin:0 0 8px;font-size:15px;line-height:1.6;">¿Necesitas ayuda para comenzar?</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Escríbenos:<br />
-              <a href="mailto:hola@tucomite.cl" style="color:#1554d1;">hola@tucomite.cl</a><br />
+              <a href="mailto:hola@tucomite.cl" style="color:#0f2d6b;">hola@tucomite.cl</a><br />
               +56 9 5801 6449</p>
               <p style="margin:0;font-size:15px;line-height:1.6;"><strong>Bienvenido a una operación más simple, conectada y con seguimiento.</strong></p>
             """,
@@ -229,7 +234,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
                 <li>Entra al panel de <strong>{{building_name}}</strong>.</li>
               </ol>
               <p style="margin:0 0 8px;font-size:15px;line-height:1.6;">¿Necesitas ayuda? Escríbenos a
-              <a href="mailto:hola@tucomite.cl" style="color:#1554d1;">hola@tucomite.cl</a>.</p>
+              <a href="mailto:hola@tucomite.cl" style="color:#0f2d6b;">hola@tucomite.cl</a>.</p>
             """,
         ),
     },
@@ -244,10 +249,10 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Recibimos el registro de <strong>{{building_name}}</strong>. Para comenzar, activá tu cuenta con el botón de abajo.</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Correo de acceso: <strong>{{email}}</strong></p>
               <p style="margin:28px 0;text-align:center;">
-                <a href="{{invite_url}}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#1554d1;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Activar cuenta</a>
+                <a href="{{invite_url}}" style="display:inline-block;padding:14px 28px;background:#0f2d6b;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Activar cuenta</a>
               </p>
-              <p style="margin:0 0 14px;font-size:14px;line-height:1.55;color:#5a6a8a;">Si el botón no funciona, abrí este enlace:<br />
-              <a href="{{invite_url}}" style="color:#1554d1;word-break:break-all;">{{invite_url}}</a></p>
+              <p style="margin:0 0 14px;font-size:14px;line-height:1.55;color:#5a6a8a;">Si el botón no funciona, abre este enlace:<br />
+              <a href="{{invite_url}}" style="color:#0f2d6b;word-break:break-all;">{{invite_url}}</a></p>
               <p style="margin:0;font-size:15px;line-height:1.6;">Después de activar, vas a ingresar al panel de TuComité.</p>
             """,
         ),
@@ -264,10 +269,10 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Recibimos una solicitud para restablecer la contraseña de <strong>{{email}}</strong>.</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">El enlace es de un solo uso y caduca en una hora.</p>
               <p style="margin:28px 0;text-align:center;">
-                <a href="{{invite_url}}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#1554d1;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Crear nueva contraseña</a>
+                <a href="{{invite_url}}" style="display:inline-block;padding:14px 28px;background:#0f2d6b;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Crear nueva contraseña</a>
               </p>
               <p style="margin:0 0 14px;font-size:14px;line-height:1.55;color:#5a6a8a;">Si el botón no funciona, abre este enlace:<br />
-              <a href="{{invite_url}}" style="color:#1554d1;word-break:break-all;">{{invite_url}}</a></p>
+              <a href="{{invite_url}}" style="color:#0f2d6b;word-break:break-all;">{{invite_url}}</a></p>
               <p style="margin:0;font-size:15px;line-height:1.6;">Si no pediste este cambio, puedes ignorar este correo.</p>
             """,
         ),
@@ -290,10 +295,10 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               </ul>
               <p style="margin:0 0 8px;font-size:15px;line-height:1.6;"><strong>Para comenzar:</strong></p>
               <ol style="margin:0 0 18px;padding-left:20px;font-size:15px;line-height:1.65;">
-                <li>Ingresá a <a href="{{invite_url}}" style="color:#1554d1;">TuComité</a> con el correo y la clave de arriba.</li>
-                <li>Configurá el perfil de tu edificio.</li>
-                <li>Invitá a los demás integrantes del comité: en configuración, usuarios y el botón +Agregar.</li>
-                <li>Incorporá al administrador y al mayordomo, si corresponde.</li>
+                <li>Ingresa a <a href="{{invite_url}}" style="color:#0f2d6b;">TuComité</a> con el correo y la clave de arriba.</li>
+                <li>Configura el perfil de tu edificio.</li>
+                <li>Invita a los demás integrantes del comité: en configuración, usuarios y el botón +Agregar.</li>
+                <li>Incorpora al administrador y al mayordomo, si corresponde.</li>
                 <li>Crea el primer tema que quieran gestionar como comunidad.</li>
               </ol>
               <p style="margin:0 0 8px;font-size:15px;line-height:1.6;"><strong>¿Qué podrán hacer desde ahora?</strong></p>
@@ -307,7 +312,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Estás participando en nuestras primeras experiencias con comunidades reales. Queremos escucharte, acompañarte y mejorar la herramienta junto a ustedes.</p>
               <p style="margin:0 0 8px;font-size:15px;line-height:1.6;">¿Necesitas ayuda para comenzar?</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Solicita una video llamada con nuestro equipo:<br />
-              <a href="mailto:hola@tucomite.cl" style="color:#1554d1;">hola@tucomite.cl</a><br />
+              <a href="mailto:hola@tucomite.cl" style="color:#0f2d6b;">hola@tucomite.cl</a><br />
               +56 9 5801 6449</p>
               <p style="margin:0;font-size:15px;line-height:1.6;"><strong>Bienvenido a una gestión más simple, conectada y organizada.</strong></p>
             """,
@@ -343,7 +348,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;"><strong>Menos mensajes perdidos. Más decisiones claras.</strong></p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Estamos comenzando esta experiencia con comunidades reales, por lo que tus sugerencias serán muy valiosas para seguir mejorando.</p>
               <p style="margin:0;font-size:15px;line-height:1.6;">¿Tienes dudas? Escríbenos:<br />
-              <a href="mailto:hola@tucomite.cl" style="color:#1554d1;">hola@tucomite.cl</a><br />
+              <a href="mailto:hola@tucomite.cl" style="color:#0f2d6b;">hola@tucomite.cl</a><br />
               +56 9 5801 6449</p>
             """,
         ),
@@ -377,7 +382,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               </ol>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;"><strong>Una comunidad mejor organizada también facilita tu trabajo.</strong></p>
               <p style="margin:0;font-size:15px;line-height:1.6;">Si tienes dudas o sugerencias, estaremos encantados de ayudarte.<br />
-              <a href="mailto:hola@tucomite.cl" style="color:#1554d1;">hola@tucomite.cl</a><br />
+              <a href="mailto:hola@tucomite.cl" style="color:#0f2d6b;">hola@tucomite.cl</a><br />
               +56 9 5801 6449</p>
             """,
         ),
@@ -409,7 +414,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               </ol>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Nuestro objetivo es facilitar el trabajo de todos, evitando confusiones y mejorando la coordinación.</p>
               <p style="margin:0;font-size:15px;line-height:1.6;">Si tienes dudas o sugerencias, estaremos encantados de ayudarte.<br />
-              <a href="mailto:hola@tucomite.cl" style="color:#1554d1;">hola@tucomite.cl</a><br />
+              <a href="mailto:hola@tucomite.cl" style="color:#0f2d6b;">hola@tucomite.cl</a><br />
               +56 9 5801 6449</p>
             """,
         ),
@@ -445,7 +450,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola, {{name}}:</p>
               <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#001545;">Se creó una nueva iniciativa</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;"><strong>{{actor_name}}</strong> registró una iniciativa en <strong>{{building_name}}</strong>.</p>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #d5deee;border-radius:12px;background:#f7f9fc;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #e2e8f0;background:#f8fafc;">
                 <tr>
                   <td style="padding:16px 18px;">
                     <p style="margin:0 0 8px;font-size:13px;letter-spacing:0.04em;color:#5a6a8a;text-transform:uppercase;">Iniciativa</p>
@@ -459,10 +464,10 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               </table>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Abre Iniciativas para revisar el detalle y hacer seguimiento.</p>
               <p style="margin:22px 0 10px;text-align:center;">
-                <a href="{{project_url}}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#1554d1;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Ver iniciativas</a>
+                <a href="{{project_url}}" style="display:inline-block;padding:14px 28px;background:#0f2d6b;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Ver iniciativas</a>
               </p>
               <p style="margin:0;font-size:14px;line-height:1.55;color:#5a6a8a;text-align:center;">Si el botón no funciona, abre este enlace:<br />
-              <a href="{{project_url}}" style="color:#1554d1;word-break:break-all;">{{project_url}}</a></p>
+              <a href="{{project_url}}" style="color:#0f2d6b;word-break:break-all;">{{project_url}}</a></p>
             """,
         ),
     },
@@ -475,7 +480,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola, {{name}}:</p>
               <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#001545;">Se creó un nuevo tema</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;"><strong>{{actor_name}}</strong> abrió un tema en <strong>{{building_name}}</strong>.</p>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #d5deee;border-radius:12px;background:#f7f9fc;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #e2e8f0;background:#f8fafc;">
                 <tr>
                   <td style="padding:16px 18px;">
                     <p style="margin:0 0 8px;font-size:13px;letter-spacing:0.04em;color:#5a6a8a;text-transform:uppercase;">Tema</p>
@@ -488,10 +493,10 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
                 </tr>
               </table>
               <p style="margin:22px 0 10px;text-align:center;">
-                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#1554d1;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Ver temas</a>
+                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;background:#0f2d6b;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Ver temas</a>
               </p>
               <p style="margin:0;font-size:14px;line-height:1.55;color:#5a6a8a;text-align:center;">Si el botón no funciona, abre este enlace:<br />
-              <a href="{{topic_url}}" style="color:#1554d1;word-break:break-all;">{{topic_url}}</a></p>
+              <a href="{{topic_url}}" style="color:#0f2d6b;word-break:break-all;">{{topic_url}}</a></p>
             """,
         ),
     },
@@ -504,7 +509,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola, {{name}}:</p>
               <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#001545;">Te agregaron a un tema</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;"><strong>{{actor_name}}</strong> te incluyó como persona relacionada en un tema de <strong>{{building_name}}</strong>.</p>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #d5deee;border-radius:12px;background:#f7f9fc;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #e2e8f0;background:#f8fafc;">
                 <tr>
                   <td style="padding:16px 18px;">
                     <p style="margin:0 0 8px;font-size:13px;letter-spacing:0.04em;color:#5a6a8a;text-transform:uppercase;">Tema</p>
@@ -517,10 +522,10 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
                 </tr>
               </table>
               <p style="margin:22px 0 10px;text-align:center;">
-                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#1554d1;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Ver temas</a>
+                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;background:#0f2d6b;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Ver temas</a>
               </p>
               <p style="margin:0;font-size:14px;line-height:1.55;color:#5a6a8a;text-align:center;">Si el botón no funciona, abre este enlace:<br />
-              <a href="{{topic_url}}" style="color:#1554d1;word-break:break-all;">{{topic_url}}</a></p>
+              <a href="{{topic_url}}" style="color:#0f2d6b;word-break:break-all;">{{topic_url}}</a></p>
             """,
         ),
     },
@@ -533,7 +538,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola, {{name}}:</p>
               <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#001545;">Un tema cambió de columna</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;"><strong>{{actor_name}}</strong> actualizó el estado de un tema en <strong>{{building_name}}</strong>.</p>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #d5deee;border-radius:12px;background:#f7f9fc;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #e2e8f0;background:#f8fafc;">
                 <tr>
                   <td style="padding:16px 18px;">
                     <p style="margin:0 0 8px;font-size:13px;letter-spacing:0.04em;color:#5a6a8a;text-transform:uppercase;">Tema</p>
@@ -546,10 +551,10 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
                 </tr>
               </table>
               <p style="margin:22px 0 10px;text-align:center;">
-                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#1554d1;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Ver temas</a>
+                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;background:#0f2d6b;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Ver temas</a>
               </p>
               <p style="margin:0;font-size:14px;line-height:1.55;color:#5a6a8a;text-align:center;">Si el botón no funciona, abre este enlace:<br />
-              <a href="{{topic_url}}" style="color:#1554d1;word-break:break-all;">{{topic_url}}</a></p>
+              <a href="{{topic_url}}" style="color:#0f2d6b;word-break:break-all;">{{topic_url}}</a></p>
             """,
         ),
     },
@@ -562,7 +567,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola, {{name}}:</p>
               <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#001545;">El Resultado indica que no cumple</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;"><strong>{{actor_name}}</strong> votó que el trabajo no cumple en <strong>{{building_name}}</strong>.</p>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #d5deee;border-radius:12px;background:#f7f9fc;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #e2e8f0;background:#f8fafc;">
                 <tr>
                   <td style="padding:16px 18px;">
                     <p style="margin:0 0 8px;font-size:13px;letter-spacing:0.04em;color:#5a6a8a;text-transform:uppercase;">Tema</p>
@@ -575,7 +580,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
                 </tr>
               </table>
               <p style="margin:22px 0 10px;text-align:center;">
-                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#1554d1;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Ver temas</a>
+                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;background:#0f2d6b;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Ver temas</a>
               </p>
             """,
         ),
@@ -589,7 +594,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola, {{name}}:</p>
               <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#001545;">Un tema fue eliminado</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;"><strong>{{actor_name}}</strong> eliminó un tema en <strong>{{building_name}}</strong>.</p>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #d5deee;border-radius:12px;background:#f7f9fc;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #e2e8f0;background:#f8fafc;">
                 <tr>
                   <td style="padding:16px 18px;">
                     <p style="margin:0 0 8px;font-size:13px;letter-spacing:0.04em;color:#5a6a8a;text-transform:uppercase;">Tema</p>
@@ -600,7 +605,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
                 </tr>
               </table>
               <p style="margin:22px 0 10px;text-align:center;">
-                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#1554d1;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Ver temas</a>
+                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;background:#0f2d6b;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Ver temas</a>
               </p>
             """,
         ),
@@ -614,7 +619,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola, {{name}}:</p>
               <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#001545;">Se inició el debate</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;"><strong>{{actor_name}}</strong> escribió la primera opinión y abrió el debate en un tema de <strong>{{building_name}}</strong>.</p>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #d5deee;border-radius:12px;background:#f7f9fc;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #e2e8f0;background:#f8fafc;">
                 <tr>
                   <td style="padding:16px 18px;">
                     <p style="margin:0 0 8px;font-size:13px;letter-spacing:0.04em;color:#5a6a8a;text-transform:uppercase;">Tema</p>
@@ -626,10 +631,10 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               </table>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Abre el tema y entra a Opiniones para participar en la conversación.</p>
               <p style="margin:22px 0 10px;text-align:center;">
-                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#1554d1;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Ver opiniones</a>
+                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;background:#0f2d6b;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Ver opiniones</a>
               </p>
               <p style="margin:0;font-size:14px;line-height:1.55;color:#5a6a8a;text-align:center;">Si el botón no funciona, abre este enlace:<br />
-              <a href="{{topic_url}}" style="color:#1554d1;word-break:break-all;">{{topic_url}}</a></p>
+              <a href="{{topic_url}}" style="color:#0f2d6b;word-break:break-all;">{{topic_url}}</a></p>
             """,
         ),
     },
@@ -642,7 +647,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola, {{name}}:</p>
               <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#001545;">La votación terminó con la mayoría necesaria</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">El tema de <strong>{{building_name}}</strong> reunió más del 50% de votos. Cualquier miembro del comité puede asignar a la persona responsable de ejecutarlo.</p>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #d5deee;border-radius:12px;background:#f7f9fc;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #e2e8f0;background:#f8fafc;">
                 <tr>
                   <td style="padding:16px 18px;">
                     <p style="margin:0 0 8px;font-size:13px;letter-spacing:0.04em;color:#5a6a8a;text-transform:uppercase;">Tema</p>
@@ -654,10 +659,10 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               </table>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Ingresa a Temas, abre la tarjeta en <strong>{{topic_status}}</strong> y elige <strong>Asignar ejecución</strong> para definir al responsable y las fechas.</p>
               <p style="margin:22px 0 10px;text-align:center;">
-                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#1554d1;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Asignar ahora</a>
+                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;background:#0f2d6b;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Asignar ahora</a>
               </p>
               <p style="margin:0;font-size:14px;line-height:1.55;color:#5a6a8a;text-align:center;">Si el botón no funciona, abre este enlace:<br />
-              <a href="{{topic_url}}" style="color:#1554d1;word-break:break-all;">{{topic_url}}</a></p>
+              <a href="{{topic_url}}" style="color:#0f2d6b;word-break:break-all;">{{topic_url}}</a></p>
             """,
         ),
     },
@@ -670,7 +675,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola, {{name}}:</p>
               <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#001545;">Todavía no hay consenso en este tema</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">La votación de <strong>{{building_name}}</strong> cerró sin la mayoría necesaria. El tema permanece en <strong>Esperando decisión</strong> mientras conversan con respeto.</p>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #d5deee;border-radius:12px;background:#f7f9fc;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #e2e8f0;background:#f8fafc;">
                 <tr>
                   <td style="padding:16px 18px;">
                     <p style="margin:0 0 8px;font-size:13px;letter-spacing:0.04em;color:#5a6a8a;text-transform:uppercase;">Tema</p>
@@ -682,10 +687,10 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               </table>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Te invitamos a abrir el tema y continuar el diálogo en <strong>Opiniones</strong>, con un tono profesional y respetuoso. Usen el <strong>plazo de consenso</strong> configurado en el edificio para acercar posiciones y, si hace falta, actualizar su voto.</p>
               <p style="margin:22px 0 10px;text-align:center;">
-                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#1554d1;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Abrir Opiniones</a>
+                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;background:#0f2d6b;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Abrir Opiniones</a>
               </p>
               <p style="margin:0;font-size:14px;line-height:1.55;color:#5a6a8a;text-align:center;">Si el botón no funciona, abre este enlace:<br />
-              <a href="{{topic_url}}" style="color:#1554d1;word-break:break-all;">{{topic_url}}</a></p>
+              <a href="{{topic_url}}" style="color:#0f2d6b;word-break:break-all;">{{topic_url}}</a></p>
             """,
         ),
     },
@@ -698,7 +703,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola, {{name}}:</p>
               <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#001545;">Te asignaron una tarea para ejecutar</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;"><strong>{{actor_name}}</strong> te dejó una tarea en Gestión de <strong>{{building_name}}</strong>.</p>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #d5deee;border-radius:12px;background:#f7f9fc;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #e2e8f0;background:#f8fafc;">
                 <tr>
                   <td style="padding:16px 18px;">
                     <p style="margin:0 0 8px;font-size:13px;letter-spacing:0.04em;color:#5a6a8a;text-transform:uppercase;">Tarea</p>
@@ -709,10 +714,10 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
                 </tr>
               </table>
               <p style="margin:22px 0 10px;text-align:center;">
-                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#1554d1;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Abrir Gestión</a>
+                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;background:#0f2d6b;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Abrir Gestión</a>
               </p>
               <p style="margin:0;font-size:14px;line-height:1.55;color:#5a6a8a;text-align:center;">Si el botón no funciona, abre este enlace:<br />
-              <a href="{{topic_url}}" style="color:#1554d1;word-break:break-all;">{{topic_url}}</a></p>
+              <a href="{{topic_url}}" style="color:#0f2d6b;word-break:break-all;">{{topic_url}}</a></p>
             """,
         ),
     },
@@ -725,7 +730,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola, {{name}}:</p>
               <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#001545;">Hubo un avance en una tarea de Gestión</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;"><strong>{{actor_name}}</strong> actualizó el estado de una tarea en <strong>{{building_name}}</strong>.</p>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #d5deee;border-radius:12px;background:#f7f9fc;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #e2e8f0;background:#f8fafc;">
                 <tr>
                   <td style="padding:16px 18px;">
                     <p style="margin:0 0 8px;font-size:13px;letter-spacing:0.04em;color:#5a6a8a;text-transform:uppercase;">Tarea</p>
@@ -736,10 +741,10 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
                 </tr>
               </table>
               <p style="margin:22px 0 10px;text-align:center;">
-                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#1554d1;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Ver temas</a>
+                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;background:#0f2d6b;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Ver temas</a>
               </p>
               <p style="margin:0;font-size:14px;line-height:1.55;color:#5a6a8a;text-align:center;">Si el botón no funciona, abre este enlace:<br />
-              <a href="{{topic_url}}" style="color:#1554d1;word-break:break-all;">{{topic_url}}</a></p>
+              <a href="{{topic_url}}" style="color:#0f2d6b;word-break:break-all;">{{topic_url}}</a></p>
             """,
         ),
     },
@@ -752,7 +757,7 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola, {{name}}:</p>
               <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#001545;">El administrador informó el resultado</p>
               <p style="margin:0 0 14px;font-size:15px;line-height:1.6;"><strong>{{actor_name}}</strong> registró lo realizado en <strong>{{building_name}}</strong>. Revisa la evidencia y confirma si se culmina la tarea.</p>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #d5deee;border-radius:12px;background:#f7f9fc;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #e2e8f0;background:#f8fafc;">
                 <tr>
                   <td style="padding:16px 18px;">
                     <p style="margin:0 0 8px;font-size:13px;letter-spacing:0.04em;color:#5a6a8a;text-transform:uppercase;">Tarea</p>
@@ -763,10 +768,38 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
                 </tr>
               </table>
               <p style="margin:22px 0 10px;text-align:center;">
-                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#1554d1;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Revisar en Temas</a>
+                <a href="{{topic_url}}" style="display:inline-block;padding:14px 28px;background:#0f2d6b;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;">Revisar en Temas</a>
               </p>
               <p style="margin:0;font-size:14px;line-height:1.55;color:#5a6a8a;text-align:center;">Si el botón no funciona, abre este enlace:<br />
-              <a href="{{topic_url}}" style="color:#1554d1;word-break:break-all;">{{topic_url}}</a></p>
+              <a href="{{topic_url}}" style="color:#0f2d6b;word-break:break-all;">{{topic_url}}</a></p>
+            """,
+        ),
+    },
+    TEMPLATE_TOPIC_MENTION: {
+        "name": "Te mencionaron en un tema",
+        "subject": "{{building_name}}: {{actor_name}} te mencionó en «{{topic_title}}»",
+        "html_body": _shell(
+            title="Te mencionaron en un tema",
+            inner="""
+              <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola, {{name}}:</p>
+              <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#0f2d6b;">Solicitaron tu opinión</p>
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;"><strong>{{actor_name}}</strong> te mencionó en una opinión del tema <strong>{{topic_title}}</strong>, en <strong>{{building_name}}</strong>. Tu comentario puede ayudar a avanzar la conversación.</p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border:1px solid #e2e8f0;background:#f8fafc;">
+                <tr>
+                  <td style="padding:16px 18px;">
+                    <p style="margin:0 0 8px;font-size:12px;letter-spacing:0.06em;color:#64748b;text-transform:uppercase;">Tema</p>
+                    <p style="margin:0 0 12px;font-size:17px;line-height:1.4;font-weight:700;color:#0f2d6b;">{{topic_title}}</p>
+                    <p style="margin:0 0 8px;font-size:12px;letter-spacing:0.06em;color:#64748b;text-transform:uppercase;">Opinión</p>
+                    <p style="margin:0;font-size:15px;line-height:1.6;color:#1b2430;">{{opinion_body}}</p>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Abre el tema y entra a Opiniones para responder.</p>
+              <p style="margin:24px 0 12px;">
+                <a href="{{topic_url}}" style="display:inline-block;padding:12px 22px;background:#0f2d6b;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">Ver opiniones</a>
+              </p>
+              <p style="margin:0;font-size:13px;line-height:1.55;color:#64748b;">Si el botón no funciona, abre este enlace:<br />
+              <a href="{{topic_url}}" style="color:#0f2d6b;word-break:break-all;">{{topic_url}}</a></p>
             """,
         ),
     },

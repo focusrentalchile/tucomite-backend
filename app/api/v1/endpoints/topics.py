@@ -1401,6 +1401,7 @@ def upsert_opinion(
                 author_name=user.full_name,
                 client_id=actor.client_id or topic.client_id,
                 send_email=is_first_opinion,
+                opinion_body=opinion.body,
             )
     except Exception:  # noqa: BLE001 — never block writing an opinion on notices
         pass

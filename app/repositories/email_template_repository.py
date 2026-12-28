@@ -60,6 +60,11 @@ class SqlEmailTemplateRepository:
                 )
             else:
                 row.name = defaults["name"]
+                # Refresh stored chrome when the professional shell changes.
+                if "email-shell-v3" not in (row.html_body or ""):
+                    row.subject = defaults["subject"]
+                    row.html_body = defaults["html_body"]
+                    continue
                 # Keep credentials placeholders available for newly created accounts.
                 if key == "client_welcome" and "{{password}}" not in (row.html_body or ""):
                     row.subject = defaults["subject"]

@@ -136,6 +136,7 @@ def test_notify_topic_opinion_skips_the_author_and_emails_only_on_first() -> Non
         patch.object(topic_mail, "_add_in_app_notices", side_effect=fake_add),
         patch.object(topic_mail, "SqlAccessRepository", return_value=access),
         patch.object(topic_mail, "_send_to_committee", return_value=2) as send,
+        patch.object(topic_mail, "notify_topic_mentions", return_value=0),
     ):
         later = topic_mail.notify_topic_opinion(
             MagicMock(),
