@@ -14,6 +14,7 @@ from app.models.invitation_reminders import InvitationReminderModel
 from app.models.invitations import InvitationModel
 from app.repositories.email_template_repository import SqlEmailTemplateRepository
 from app.repositories.platform_settings_repository import SqlPlatformSettingsRepository
+from app.services.email_logo import email_logo_url
 from app.services.email_service import SmtpDeliveryConfig
 from app.services.email_template_service import EmailTemplateService
 from app.services.platform_settings_service import PlatformSettingsService
@@ -107,6 +108,10 @@ class InvitationReminderService:
                     building_name=invite.building_name or "tu edificio",
                     invite_url=invite_url,
                     site_url=site_url,
+                    logo_url=email_logo_url(
+                        site_url,
+                        multifamily=(invite.client_type_id or "").casefold() == "multifamily",
+                    ),
                     smtp=smtp,
                     raise_on_error=True,
                 )

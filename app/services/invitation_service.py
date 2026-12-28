@@ -35,6 +35,7 @@ from app.repositories.email_template_repository import SqlEmailTemplateRepositor
 from app.repositories.platform_settings_repository import SqlPlatformSettingsRepository
 from app.services.access_bootstrap import _ensure_starter_roles
 from app.services.client_service import ClientService, DuplicateClientName
+from app.services.email_logo import email_logo_url
 from app.services.email_service import EmailNotConfigured, EmailSendError, SmtpDeliveryConfig
 from app.services.email_template_service import EmailTemplateService
 from app.services.onboarding_email import InviteEmailResult
@@ -439,11 +440,7 @@ class InvitationService:
         is_multifamily = type_key == "multifamily" or (
             record.role_key or ""
         ).casefold() in {"owner", "property_manager", "landing_team"}
-        logo_url = (
-            f"{site_url}/logo-email-multifamily.png"
-            if is_multifamily
-            else f"{site_url}/logo-email.png"
-        )
+        logo_url = email_logo_url(site_url, multifamily=is_multifamily)
         invite_url = f"{site_url}/register?token={record.token}"
         track_url = f"{_api_base()}/api/v1/invitations/track/{record.token}"
         smtp = SmtpDeliveryConfig(

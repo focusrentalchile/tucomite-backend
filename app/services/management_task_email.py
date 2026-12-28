@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.domain.email_templates import TEMPLATE_MANAGEMENT_TASK_ASSIGNED
 from app.repositories.email_template_repository import SqlEmailTemplateRepository
 from app.repositories.platform_settings_repository import SqlPlatformSettingsRepository
+from app.services.email_logo import email_logo_url
 from app.services.email_service import (
     EmailNotConfigured,
     EmailSendError,
@@ -37,7 +38,7 @@ def notify_management_task_assigned_email(
         return False
     platform = PlatformSettingsService(SqlPlatformSettingsRepository(db)).get_settings()
     site_url = (platform.public_site_url or "https://tucomite.cl").rstrip("/")
-    logo_url = f"{site_url}/logo-email.png"
+    logo_url = email_logo_url(site_url)
     smtp = SmtpDeliveryConfig(
         host=platform.smtp_host,
         port=platform.smtp_port,

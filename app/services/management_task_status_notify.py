@@ -22,6 +22,7 @@ from app.repositories.committee_repository import SqlCommitteeRepository
 from app.repositories.email_template_repository import SqlEmailTemplateRepository
 from app.repositories.notification_repository import SqlNotificationRepository
 from app.repositories.platform_settings_repository import SqlPlatformSettingsRepository
+from app.services.email_logo import email_logo_url
 from app.services.email_service import EmailNotConfigured, EmailSendError, SmtpDeliveryConfig
 from app.services.email_template_service import EmailTemplateService
 from app.services.platform_settings_service import PlatformSettingsService
@@ -41,7 +42,7 @@ STATUS_LABELS = {
 def _smtp(db: Session) -> tuple[SmtpDeliveryConfig, str, str]:
     platform = PlatformSettingsService(SqlPlatformSettingsRepository(db)).get_settings()
     site_url = (platform.public_site_url or "https://tucomite.cl").rstrip("/")
-    logo_url = f"{site_url}/logo-email.png"
+    logo_url = email_logo_url(site_url)
     smtp = SmtpDeliveryConfig(
         host=platform.smtp_host,
         port=platform.smtp_port,

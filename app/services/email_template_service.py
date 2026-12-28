@@ -8,6 +8,7 @@ from app.domain.email_templates import (
     EmailTemplateRecord,
 )
 from app.repositories.email_template_repository import EmailTemplateRepository
+from app.services.email_logo import email_logo_url
 from app.services.email_service import (
     EmailNotConfigured,
     EmailSendError,
@@ -59,7 +60,7 @@ class EmailTemplateService:
         building_name: str = "",
         invite_url: str = "",
         site_url: str = "https://tucomite.cl",
-        logo_url: str = "https://tucomite.cl/logo-email.png",
+        logo_url: str = email_logo_url("https://tucomite.cl"),
         login_email: str = "",
         temporary_password: str = "",
         topic_title: str = "",
@@ -94,7 +95,7 @@ class EmailTemplateService:
         url_values = {
             "{{invite_url}}": invite_url.strip() or cleaned_site.rstrip("/") + "/login",
             "{{site_url}}": cleaned_site,
-            "{{logo_url}}": logo_url.strip() or "https://tucomite.cl/logo-email.png",
+            "{{logo_url}}": logo_url.strip() or email_logo_url("https://tucomite.cl"),
             "{{topic_url}}": topic_url.strip() or "https://admin.tucomite.cl/topics",
             "{{project_url}}": project_url.strip() or "https://admin.tucomite.cl/projects",
         }
@@ -117,7 +118,7 @@ class EmailTemplateService:
         building_name: str = "",
         invite_url: str = "",
         site_url: str = "https://tucomite.cl",
-        logo_url: str = "https://tucomite.cl/logo-email.png",
+        logo_url: str = email_logo_url("https://tucomite.cl"),
         login_email: str = "",
         temporary_password: str = "",
         topic_title: str = "",
@@ -181,7 +182,7 @@ class EmailTemplateService:
         building_name: str = "",
         invite_url: str = "",
         site_url: str = "https://tucomite.cl",
-        logo_url: str = "https://tucomite.cl/logo-email.png",
+        logo_url: str = email_logo_url("https://tucomite.cl"),
         login_email: str = "",
         temporary_password: str = "",
         smtp: SmtpDeliveryConfig | None = None,

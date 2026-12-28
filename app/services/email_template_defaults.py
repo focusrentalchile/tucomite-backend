@@ -57,7 +57,7 @@ def _shell(
           </tr>
           <tr>
             <td style="padding:28px 36px 18px;border-bottom:1px solid #e8edf3;">
-              <img src="{{{{logo_url}}}}" alt="{logo_alt}" width="148" style="display:block;max-width:148px;height:auto;border:0;" />
+              <img src="{{{{logo_url}}}}" alt="{logo_alt}" width="200" style="display:block;max-width:200px;height:auto;border:0;" />
               <div style="margin-top:10px;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#64748b;">{tagline}</div>
             </td>
           </tr>

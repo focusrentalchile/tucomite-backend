@@ -31,6 +31,7 @@ from app.repositories.client_repository import SqlClientRepository
 from app.repositories.committee_repository import SqlCommitteeRepository
 from app.repositories.email_template_repository import SqlEmailTemplateRepository
 from app.repositories.platform_settings_repository import SqlPlatformSettingsRepository
+from app.services.email_logo import email_logo_url
 from app.services.email_service import (
     EmailNotConfigured,
     EmailSendError,
@@ -68,7 +69,7 @@ def topic_status_label(status_id: int) -> str:
 def _smtp_and_mailer(db: Session) -> tuple[SmtpDeliveryConfig, str, str, EmailTemplateService]:
     platform = PlatformSettingsService(SqlPlatformSettingsRepository(db)).get_settings()
     site_url = (platform.public_site_url or "https://tucomite.cl").rstrip("/")
-    logo_url = f"{site_url}/logo-email.png"
+    logo_url = email_logo_url(site_url)
     smtp = SmtpDeliveryConfig(
         host=platform.smtp_host,
         port=platform.smtp_port,

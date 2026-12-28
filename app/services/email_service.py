@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from email.message import EmailMessage
 
 from app.core.config import settings
+from app.services.email_logo import email_logo_url, public_email_site
 
 
 class EmailNotConfigured(Exception):
@@ -49,8 +50,8 @@ def smtp_configured(config: SmtpDeliveryConfig | None = None) -> bool:
 def wrap_professional_email(*, title: str, inner_html: str, site_url: str = "https://tucomite.cl") -> str:
     """Shared professional chrome for emails that are not stored as templates."""
     safe_title = html.escape(title)
-    safe_url = html.escape((site_url or "https://tucomite.cl").rstrip("/"))
-    logo = f"{safe_url}/logo-email.png"
+    safe_url = html.escape(public_email_site(site_url))
+    logo = html.escape(email_logo_url(site_url), quote=True)
     return f"""<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -67,7 +68,7 @@ def wrap_professional_email(*, title: str, inner_html: str, site_url: str = "htt
           <tr><td style="height:4px;background:#0f2d6b;font-size:0;line-height:0;">&nbsp;</td></tr>
           <tr>
             <td style="padding:28px 36px 18px;border-bottom:1px solid #e8edf3;">
-              <img src="{logo}" alt="TuComité" width="148" style="display:block;max-width:148px;height:auto;border:0;" />
+              <img src="{logo}" alt="TuComité" width="200" style="display:block;max-width:200px;height:auto;border:0;" />
               <div style="margin-top:10px;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#64748b;">Tu comunidad, mejor conectada</div>
             </td>
           </tr>
