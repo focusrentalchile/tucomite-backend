@@ -6,6 +6,8 @@ from app.domain.topics import TopicRecord, TopicVoteOptionRecord, TopicVoteRecor
 def test_execution_quorum_requires_strict_majority() -> None:
     assert execution_quorum_met(2, 3) is True
     assert execution_quorum_met(1, 3) is False
+    assert execution_quorum_met(1, 2) is False
+    assert execution_quorum_met(2, 3) is True
     assert execution_quorum_met(0, 0) is False
 
 

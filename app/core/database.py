@@ -57,6 +57,8 @@ def init_database() -> None:
     from app.models import building_wall as building_wall_models  # noqa: F401
     from app.models import email_templates as email_template_models  # noqa: F401
     from app.models import invitations as invitation_models  # noqa: F401
+    from app.models import invitation_reminders as invitation_reminder_models  # noqa: F401
+    from app.models import topic_mention_notices as topic_mention_notice_models  # noqa: F401
     from app.models import approval_categories as approval_category_models  # noqa: F401
     from app.models import approvals as approval_models  # noqa: F401
     from app.models import recurring_topics as recurring_topic_models  # noqa: F401

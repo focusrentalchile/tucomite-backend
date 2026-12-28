@@ -64,5 +64,6 @@ def close_period(
         SqlAgreementRepository(db),
         SqlTopicRepository(db),
         SqlClientRepository(db),
+        db,
     ).publish_closed_topics_for_period(period_id, client_id=actor.client_id)
     return _period_response(closed)

@@ -175,8 +175,8 @@ class TopicCompletionRoundRecord:
 
 
 def completion_quorum_met(confirmed_count: int, committee_size: int) -> bool:
-    """True when at least 50% of the committee voted that it was resolved."""
-    if committee_size <= 0:
+    """True when at least 50% of the committee agreed, and never with fewer than 2 votes."""
+    if committee_size <= 0 or confirmed_count < 2:
         return False
     return confirmed_count * 2 >= committee_size
 

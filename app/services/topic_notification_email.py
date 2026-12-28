@@ -550,6 +550,27 @@ def notify_topic_mentions(
             continue
         if ok:
             sent += 1
+            try:
+                from datetime import datetime, timezone
+                from uuid import uuid4
+
+                from app.models.topic_mention_notices import TopicMentionNoticeModel
+
+                db.add(
+                    TopicMentionNoticeModel(
+                        id=str(uuid4()),
+                        topic_id=topic.id,
+                        client_id=resolved_client,
+                        user_id=user_id,
+                        recipient_name=(person.full_name or email).strip(),
+                        email=email,
+                        actor_name=actor,
+                        opinion_excerpt=(opinion_body or "").strip()[:500],
+                        sent_at=datetime.now(timezone.utc).replace(tzinfo=None),
+                    ),
+                )
+            except Exception:  # noqa: BLE001 — acta backup must not block the opinion
+                logger.exception("Mention notice log failed for %s", email)
     return notices + sent
 
 

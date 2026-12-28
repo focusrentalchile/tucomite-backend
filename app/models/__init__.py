@@ -6,6 +6,9 @@ from app.models.blog import BlogPostModel
 from app.models.building_wall import BuildingWallPostModel
 from app.models.contact import ContactMessageModel
 from app.models.committee import CommitteeMemberModel
+from app.models.invitation_reminders import InvitationReminderModel
+from app.models.invitations import InvitationModel
+from app.models.topic_mention_notices import TopicMentionNoticeModel
 from app.models.legal import LegalCaseAttachmentModel, LegalCaseMessageModel, LegalCaseModel, LegalCaseReadModel
 from app.models.legal_settings import LegalSettingsModel
 from app.models.account import AccountClosureRequestModel
@@ -51,6 +54,9 @@ __all__ = [
     "BuildingWallPostModel",
     "ContactMessageModel",
     "CommitteeMemberModel",
+    "InvitationModel",
+    "InvitationReminderModel",
+    "TopicMentionNoticeModel",
     "FunctionalityModel",
     "LegalCaseAttachmentModel",
     "LegalCaseMessageModel",

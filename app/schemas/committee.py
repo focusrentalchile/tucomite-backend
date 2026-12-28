@@ -10,11 +10,13 @@ class AddCommitteeMemberRequest(BaseModel):
 
 
 class CommitteeMemberResponse(BaseModel):
-    """One stored committee member."""
+    """One stored committee member, or a pending invitation shown in gray."""
 
     user_id: str
     full_name: str
     email: str
+    joined: bool = True
+    invitation_id: str | None = None
 
 
 class CommitteeMemberListResponse(BaseModel):

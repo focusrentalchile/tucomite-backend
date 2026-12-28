@@ -108,6 +108,7 @@ def build_agreement_pdf(
     document_id: str | None = None,
     issued_at: str | None = None,
     folio: int | None = None,
+    participation_notes: list[str] | None = None,
 ) -> bytes:
     """Return PDF bytes for one agreement as professional committee minutes."""
     buffer = BytesIO()
@@ -404,6 +405,17 @@ def build_agreement_pdf(
                     body_left,
                 ),
             )
+
+    backup = [item.strip() for item in (participation_notes or []) if item and item.strip()]
+    if backup:
+        backup_n = str(int(history_n) + (1 if rounds else 0))
+        story.append(Paragraph(f"{backup_n}. Respaldo de participación", section))
+        backup_items: list[ListItem] = []
+        for note in backup:
+            backup_items.append(
+                ListItem(Paragraph(_escape(note), bullet), leftIndent=12, bulletColor=INK),
+            )
+        story.append(ListFlowable(backup_items, bulletType="bullet", start="•", leftIndent=8))
 
     story.append(Spacer(1, 16))
     story.append(HRFlowable(width="100%", thickness=0.6, color=RULE, spaceBefore=0, spaceAfter=8))

@@ -58,10 +58,12 @@ class AgreementService:
         agreements: AgreementRepository,
         topics: TopicRepository,
         clients: ClientRepository | None = None,
+        session=None,
     ) -> None:
         self._agreements = agreements
         self._topics = topics
         self._clients = clients
+        self._session = session
 
     def list_agreements(self, *, client_id: str | None = None) -> list[AgreementRecord]:
         """Return published agreements."""
@@ -298,6 +300,7 @@ class AgreementService:
                 document_id=document_id,
                 issued_at=issued_at,
                 folio=folio,
+                participation_notes=self._participation_notes(topic, built),
             )
         except Exception:
             logger.exception("Agreement PDF failed for topic %s; storing fallback PDF", topic.id)
@@ -305,6 +308,22 @@ class AgreementService:
         safe_title = "".join(ch if ch.isalnum() or ch in ("-", "_") else "-" for ch in topic.title)[:40]
         pdf_name = f"acuerdo-{safe_title or 'tema'}.pdf"
         return pdf_bytes, pdf_name
+
+    def _participation_notes(self, topic: TopicRecord, built: dict) -> list[str]:
+        if self._session is None:
+            return []
+        from app.services.agreement_participation import participation_backup_notes
+
+        try:
+            return participation_backup_notes(
+                self._session,
+                client_id=built.get("client_id") or topic.client_id,
+                topic_id=topic.id,
+                opinions=built.get("opinions") or [],
+            )
+        except Exception:
+            logger.exception("Participation backup failed for topic %s", topic.id)
+            return []
 
     def _list_confirmations(self, topic_id: str) -> list[TopicConfirmationRecord]:
         list_fn = getattr(self._topics, "list_confirmations_for_topics", None)

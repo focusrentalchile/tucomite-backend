@@ -18,6 +18,7 @@ def run_all_jobs() -> None:
     from app.repositories.client_purge import purge_orphaned_client_users
     from app.services.periodic_minutes_service import run_periodic_minutes
     from app.services.recurring_topic_service import run_recurring_generation
+    from app.services.invitation_reminder_service import run_invitation_reminders
     from app.services.topic_due_reminder_service import run_due_reminders
 
     session = SessionLocal()
@@ -32,6 +33,7 @@ def run_all_jobs() -> None:
 
     run_recurring_generation()
     run_due_reminders()
+    run_invitation_reminders()
     run_periodic_minutes()
 
 
@@ -39,6 +41,7 @@ def start_scheduled_jobs(stop: threading.Event, tick_seconds: float = TICK_SECON
     """Start the background loop; recurring topics every tick, slower jobs every few ticks."""
     from app.services.periodic_minutes_service import run_periodic_minutes
     from app.services.recurring_topic_service import run_recurring_generation
+    from app.services.invitation_reminder_service import run_invitation_reminders
     from app.services.topic_due_reminder_service import run_due_reminders
 
     def loop() -> None:
@@ -48,6 +51,7 @@ def start_scheduled_jobs(stop: threading.Event, tick_seconds: float = TICK_SECON
             run_recurring_generation()
             if tick % SLOW_JOB_EVERY_TICKS == 0:
                 run_due_reminders()
+                run_invitation_reminders()
                 run_periodic_minutes()
 
     thread = threading.Thread(target=loop, name="scheduled-jobs", daemon=True)

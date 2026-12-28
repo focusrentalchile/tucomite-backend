@@ -35,6 +35,8 @@ def _member_response(member: CommitteeMemberRecord) -> CommitteeMemberResponse:
         user_id=member.user_id,
         full_name=member.full_name,
         email=member.email,
+        joined=member.joined,
+        invitation_id=member.invitation_id,
     )
 
 
@@ -57,10 +59,15 @@ def read_committee_voter_seats(
 @router.get("/committee/members", response_model=CommitteeMemberListResponse)
 def read_committee_members(
     service: CommitteeService = Depends(get_committee_service),
+    actor: Actor = Depends(get_current_actor),
     _: object = Depends(require_committee_roster_access),
+    db: Session = Depends(get_db),
 ) -> CommitteeMemberListResponse:
-    """Return every committee member."""
-    return CommitteeMemberListResponse(items=[_member_response(member) for member in service.list_members()])
+    """Return committee members and pending voter invitations for this building."""
+    members = list(service.list_members())
+    if actor.client_id:
+        members.extend(SqlCommitteeRepository(db).list_pending_voter_invites(actor.client_id))
+    return CommitteeMemberListResponse(items=[_member_response(member) for member in members])
 
 
 @router.post("/committee/members", response_model=CommitteeMemberResponse, status_code=201)

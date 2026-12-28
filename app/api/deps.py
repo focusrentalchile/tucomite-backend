@@ -131,6 +131,7 @@ def get_agreement_service(db: Session = Depends(get_db)) -> AgreementService:
         SqlAgreementRepository(db),
         SqlTopicRepository(db),
         SqlClientRepository(db),
+        db,
     )
 
 

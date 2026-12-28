@@ -31,6 +31,7 @@ def test_v1_router_includes_health_path() -> None:
     assert "/access/me" in paths
     assert "/committee/members" in paths
     assert "/committee/members/{user_id}" in paths
+    assert "/committee/voter-seats" in paths
     assert "/periods" in paths
     assert "/periods/{period_id}/close" in paths
     assert "/projects" in paths

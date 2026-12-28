@@ -56,16 +56,90 @@ class SqlCommitteeRepository:
         return [self._member(row) for row in rows]
 
     def count_voter_seats(self, client_id: str | None = None) -> int:
-        """Count building users whose role is committee or client."""
+        """Count registered voters plus pending committee/client invites, at least 3."""
+        from app.domain.committee import VOTER_INVITE_ROLES, counted_committee_seats
+        from app.models.invitations import InvitationModel
+
         stmt = (
-            select(UserModel.id)
+            select(UserModel.id, UserModel.email)
             .join(RoleModel, RoleModel.id == UserModel.role_id)
             .where(RoleModel.name.in_(tuple(VOTER_ROLE_NAMES)))
+            .where(UserModel.account_closed_at.is_(None))
         )
         if client_id:
             stmt = stmt.where(UserModel.client_id == client_id)
-        rows = self._session.execute(stmt).all()
-        return len(rows)
+        registered_rows = self._session.execute(stmt).all()
+        registered_emails = {(row[1] or "").strip().casefold() for row in registered_rows}
+        pending = 0
+        if client_id:
+            invites = self._session.scalars(
+                select(InvitationModel).where(
+                    InvitationModel.client_id == client_id,
+                    InvitationModel.kind == "building",
+                    InvitationModel.registered_at.is_(None),
+                ),
+            ).all()
+            seen: set[str] = set()
+            for invite in invites:
+                if (invite.role_key or "").casefold() not in VOTER_INVITE_ROLES:
+                    continue
+                email = (invite.email or "").strip().casefold()
+                if not email or email in registered_emails or email in seen:
+                    continue
+                seen.add(email)
+                pending += 1
+            return counted_committee_seats(len(registered_rows), pending)
+        return len(registered_rows)
+
+    def list_pending_voter_invites(self, client_id: str) -> list[CommitteeMemberRecord]:
+        """Pending committee/client invitations that still count as gray seats."""
+        from app.domain.committee import VOTER_INVITE_ROLES
+        from app.models.invitations import InvitationModel
+
+        registered = {
+            (member.email or "").strip().casefold()
+            for member in self.list_voter_recipients(client_id)
+        }
+        # list_voter_recipients skips blank emails; also treat any active voter email as joined.
+        voter_emails = {
+            (row[0] or "").strip().casefold()
+            for row in self._session.execute(
+                select(UserModel.email)
+                .join(RoleModel, RoleModel.id == UserModel.role_id)
+                .where(RoleModel.name.in_(tuple(VOTER_ROLE_NAMES)))
+                .where(UserModel.client_id == client_id)
+                .where(UserModel.account_closed_at.is_(None)),
+            ).all()
+        }
+        registered |= voter_emails
+        pending: list[CommitteeMemberRecord] = []
+        seen: set[str] = set()
+        invites = self._session.scalars(
+            select(InvitationModel)
+            .where(
+                InvitationModel.client_id == client_id,
+                InvitationModel.kind == "building",
+                InvitationModel.registered_at.is_(None),
+            )
+            .order_by(InvitationModel.name),
+        ).all()
+        for invite in invites:
+            if (invite.role_key or "").casefold() not in VOTER_INVITE_ROLES:
+                continue
+            email = (invite.email or "").strip().casefold()
+            if not email or email in registered or email in seen:
+                continue
+            seen.add(email)
+            pending.append(
+                CommitteeMemberRecord(
+                    user_id=f"invite:{invite.id}",
+                    full_name=invite.name,
+                    email=invite.email,
+                    joined=False,
+                    invitation_id=invite.id,
+                ),
+            )
+        return pending
 
     def list_voter_recipients(self, client_id: str) -> list[CommitteeMemberRecord]:
         """Return active client and committee users for topic email notifications."""

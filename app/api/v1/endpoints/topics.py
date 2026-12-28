@@ -437,6 +437,7 @@ def _publish_agreement_best_effort(
                 SqlAgreementRepository(db),
                 SqlTopicRepository(db),
                 SqlClientRepository(db),
+                db,
             ).publish_from_topic(topic_id, client_id=client_id)
     except Exception:  # noqa: BLE001 — closing must stick even if the PDF fails
         logger.exception("Agreement publish failed for topic %s", topic_id)
@@ -1057,6 +1058,7 @@ def move_topic(
             SqlAgreementRepository(db),
             SqlTopicRepository(db),
             SqlClientRepository(db),
+            db,
         ).publish_from_topic(topic_id, client_id=actor.client_id)
         # Linked Gestión work can move to Finalizadas once the topic closes.
         if actor.client_id:

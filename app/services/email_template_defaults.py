@@ -7,6 +7,7 @@ from app.domain.email_templates import (
     TEMPLATE_PASSWORD_RESET,
     TEMPLATE_CLIENT_WELCOME,
     TEMPLATE_COMMITTEE_INVITE,
+    TEMPLATE_INVITATION_REMINDER,
     TEMPLATE_PLATFORM_INVITE,
     TEMPLATE_PLATFORM_INVITE_MULTIFAMILY,
     TEMPLATE_PROPERTY_MANAGER_INVITE,
@@ -772,6 +773,23 @@ DEFAULT_TEMPLATES: dict[str, dict[str, str]] = {
               </p>
               <p style="margin:0;font-size:14px;line-height:1.55;color:#5a6a8a;text-align:center;">Si el botón no funciona, abre este enlace:<br />
               <a href="{{topic_url}}" style="color:#0f2d6b;word-break:break-all;">{{topic_url}}</a></p>
+            """,
+        ),
+    },
+    TEMPLATE_INVITATION_REMINDER: {
+        "name": "Recordatorio de invitación",
+        "subject": "{{building_name}}: tu invitación a TuComité sigue pendiente",
+        "html_body": _shell(
+            title="Recordatorio de invitación",
+            inner="""
+              <p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hola, {{name}}:</p>
+              <p style="margin:0 0 14px;font-size:20px;line-height:1.35;font-weight:700;color:#0f2d6b;">Tu invitación sigue pendiente</p>
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Te escribimos para recordarte que la invitación a <strong>{{building_name}}</strong> todavía no ha sido aceptada. No se te olvide completar el registro: el comité te está esperando para que puedas revisar los temas, opinar y votar.</p>
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">Si aún no has ingresado, puedes usar el mismo enlace de la invitación. Toma solo unos minutos.</p>
+"""
+            + _register_cta()
+            + """
+              <p style="margin:0;font-size:15px;line-height:1.6;">Si ya aceptaste la invitación, puedes ignorar este recordatorio.</p>
             """,
         ),
     },
