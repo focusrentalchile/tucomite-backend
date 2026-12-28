@@ -486,6 +486,32 @@ def list_topic_assignees(
     return UserListResponse(items=items)
 
 
+@router.get("/topics/mention-people", response_model=UserListResponse)
+def list_topic_mention_people(
+    actor: Actor = Depends(require_permission("matters", "comment")),
+    _: Actor = Depends(require_committee_member),
+    db: Session = Depends(get_db),
+) -> UserListResponse:
+    """Committee members and the building client who can be @mentioned in opinions."""
+    if not actor.is_super_admin and not actor.client_id:
+        raise HTTPException(status_code=403, detail="Forbidden.")
+    from app.services.opinion_mention_people import list_opinion_mention_people
+
+    roles = {role.id: role for role in SqlAccessRepository(db).list_roles()}
+    items = [
+        UserResponse(
+            id=user.id,
+            full_name=user.full_name,
+            email=user.email,
+            role_id=user.role_id,
+            role_key=(roles[user.role_id].name if user.role_id in roles else ""),
+            client_id=user.client_id,
+        )
+        for user in list_opinion_mention_people(db, actor.client_id)
+    ]
+    return UserListResponse(items=items)
+
+
 @router.get("/topics", response_model=TopicListResponse)
 def read_topics(
     service: TopicService = Depends(get_topic_service),

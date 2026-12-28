@@ -28,14 +28,24 @@ def test_notify_topic_mentions_emails_the_tagged_person() -> None:
     jorge.email = "jorge@example.com"
     jorge.client_id = "client-1"
     jorge.account_closed_at = None
+    resident = MagicMock()
+    resident.id = "resident"
+    resident.full_name = "Don Jorge Pérez"
+    resident.email = "resident@example.com"
+    resident.client_id = "client-1"
+    resident.account_closed_at = None
     access = MagicMock()
-    access.list_users.return_value = [jorge]
+    access.list_users.return_value = [jorge, resident]
     access.get_user.return_value = jorge
     mailer = MagicMock()
     mailer.send_by_key.return_value = True
 
     with (
         patch.object(topic_mail, "SqlAccessRepository", return_value=access),
+        patch(
+            "app.services.opinion_mention_people.list_opinion_mention_people",
+            return_value=[jorge],
+        ),
         patch.object(topic_mail, "_add_in_app_notices", return_value=1) as notices,
         patch.object(
             topic_mail,

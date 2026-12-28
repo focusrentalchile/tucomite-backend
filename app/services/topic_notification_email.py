@@ -495,11 +495,12 @@ def notify_topic_mentions(
     resolved_client = client_id or topic.client_id
     if not resolved_client:
         return 0
+    from app.services.opinion_mention_people import list_opinion_mention_people
+
     access = SqlAccessRepository(db)
     people = [
         (user.id, user.full_name or "")
-        for user in access.list_users()
-        if user.client_id == resolved_client and not user.account_closed_at
+        for user in list_opinion_mention_people(db, resolved_client)
     ]
     mentioned = [
         user_id
