@@ -1061,12 +1061,12 @@ def move_topic(
     except CompletionQuorumNotMet as error:
         raise HTTPException(
             status_code=409,
-            detail="More than 50% of the committee must confirm completion before closing.",
+            detail="At least 50% of the committee must confirm completion before closing.",
         ) from error
     except ExecutionQuorumNotMet as error:
         raise HTTPException(
             status_code=409,
-            detail="More than 50% of the committee must approve before assigning execution.",
+            detail="At least 50% of the committee must approve before assigning execution.",
         ) from error
 
     if previous_status_id is not None and previous_status_id != topic.status_id:

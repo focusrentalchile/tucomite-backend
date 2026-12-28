@@ -101,6 +101,9 @@ class SqlEmailTemplateRepository:
                     row.name = defaults["name"]
                     row.subject = defaults["subject"]
                     row.html_body = defaults["html_body"]
+                if key == "topic_assign_ready" and "más del 50%" in (row.html_body or ""):
+                    row.subject = defaults["subject"]
+                    row.html_body = defaults["html_body"]
         self._session.flush()
 
     def list_templates(self) -> list[EmailTemplateRecord]:

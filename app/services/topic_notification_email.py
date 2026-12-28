@@ -592,7 +592,7 @@ def notify_topic_assign_ready(
         kind=NOTICE_KIND_TOPIC_ASSIGN_READY,
         title="Listo para asignar",
         body=(
-            f"«{topic.title}» ({building}) ya tiene más del 50% de votos. "
+            f"«{topic.title}» ({building}) ya tiene el 50% o más de votos. "
             "Cualquier miembro del comité puede asignar al responsable en Temas → Asignar."
         ),
     )
@@ -621,7 +621,7 @@ def notify_topic_no_consensus(
         kind=NOTICE_KIND_TOPIC_NO_CONSENSUS,
         title="Sin consenso",
         body=(
-            f"«{topic.title}» ({building}) no alcanzó más del 50% de votos a favor. "
+            f"«{topic.title}» ({building}) no alcanzó el 50% o más de votos a favor. "
             "Conversen con respeto en Opiniones para acercar posiciones."
         ),
     )

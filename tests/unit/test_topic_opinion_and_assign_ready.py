@@ -69,6 +69,8 @@ def test_assign_ready_email_template_is_registered_with_defaults() -> None:
     assert "{{topic_title}}" in defaults["subject"]
     assert "{{topic_url}}" in defaults["html_body"]
     assert "puedes" in defaults["html_body"]
+    assert "50% o más" in defaults["html_body"]
+    assert "más del 50%" not in defaults["html_body"]
 
 
 def test_topic_opinion_email_template_is_registered_with_defaults() -> None:
