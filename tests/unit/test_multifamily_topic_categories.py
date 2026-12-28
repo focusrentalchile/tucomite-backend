@@ -4,6 +4,7 @@ from app.domain.multifamily_topics import (
     is_custom_multifamily_category,
     is_multifamily_topic_category,
     new_custom_category_id,
+    topic_is_multifamily,
 )
 
 
@@ -24,3 +25,10 @@ def test_residential_keys_are_not_multifamily_categories() -> None:
     assert not is_multifamily_topic_category("security")
     assert not is_multifamily_topic_category("mf_short")
     assert not is_custom_multifamily_category("")
+
+
+def test_residential_maintenance_topics_still_use_committee_voting() -> None:
+    assert not topic_is_multifamily("residential", "maintenance")
+    assert topic_is_multifamily("multifamily", "maintenance")
+    assert not topic_is_multifamily("", "maintenance")
+    assert topic_is_multifamily("", "price")

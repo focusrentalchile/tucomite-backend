@@ -60,3 +60,18 @@ def is_multifamily_topic_category(category_id: str) -> bool:
     """True for Precio, Gasto, Cobranza, Rotación, Mantención, or a building-defined category."""
     cleaned = (category_id or "").strip().casefold()
     return cleaned in MULTIFAMILY_TOPIC_CATEGORY_IDS or is_custom_multifamily_category(cleaned)
+
+
+def topic_is_multifamily(client_type: str | None, category_key: str | None = None) -> bool:
+    """True when this Tema follows the multifamily flow.
+
+    Mantención exists on residential and multifamily buildings, so a known
+    building type decides. Category is only a fallback when the type is missing.
+    """
+    kind = (client_type or "").strip().casefold()
+    if kind:
+        return kind == "multifamily"
+    cleaned = (category_key or "").strip().casefold()
+    if cleaned == MAINTENANCE_APPROVAL_CATEGORY_ID:
+        return False
+    return is_multifamily_topic_category(cleaned)

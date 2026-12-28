@@ -862,7 +862,7 @@ def update_topic(
 
     Multifamily edits return the Tema to Esperando decisión and re-queue Owner approval.
     """
-    from app.domain.multifamily_topics import is_multifamily_topic_category
+    from app.domain.multifamily_topics import topic_is_multifamily
     from app.repositories.client_repository import SqlClientRepository
     from app.repositories.topic_repository import SqlTopicRepository
     from app.services.approval_service import InvalidApprovalCategory, get_approval_service
@@ -873,9 +873,12 @@ def update_topic(
         if actor.client_id
         else None
     )
-    is_multifamily = bool(
-        (building and (building.client_type or "").casefold() == "multifamily")
-        or (previous is not None and is_multifamily_topic_category(previous.category_key))
+    building_type = ""
+    if building is not None:
+        building_type = building.client_type or building.client_type_id or ""
+    is_multifamily = topic_is_multifamily(
+        building_type,
+        previous.category_key if previous is not None else None,
     )
     subcategory_id: str | None = None
     participant_ids: list[str] | None = None
@@ -1225,17 +1228,16 @@ def delete_topic(
 
     Residential: only Abiertos. Multifamily (Owner / Property Manager): any status.
     """
-    from app.domain.multifamily_topics import is_multifamily_topic_category
+    from app.domain.multifamily_topics import topic_is_multifamily
 
     topic = SqlTopicRepository(db).get_topic(topic_id)
     if topic is None:
         raise HTTPException(status_code=404, detail="Topic not found.") from None
     building = SqlClientRepository(db).get_client(topic.client_id) if topic.client_id else None
-    is_multifamily = (
-        (building.client_type or "").casefold() == "multifamily"
-        if building is not None
-        else is_multifamily_topic_category(topic.category_key)
-    )
+    building_type = ""
+    if building is not None:
+        building_type = building.client_type or building.client_type_id or ""
+    is_multifamily = topic_is_multifamily(building_type, topic.category_key)
     if not is_multifamily and topic.status_id != OPEN_STATUS_ID:
         raise HTTPException(
             status_code=409,
@@ -1288,7 +1290,7 @@ def cast_vote(
         raise HTTPException(status_code=503, detail="Current user is not available.")
     previous = SqlTopicRepository(db).get_topic(topic_id)
     if previous is not None:
-        from app.domain.multifamily_topics import is_multifamily_topic_category
+        from app.domain.multifamily_topics import topic_is_multifamily
         from app.repositories.client_repository import SqlClientRepository
 
         building = (
@@ -1296,9 +1298,10 @@ def cast_vote(
             if previous.client_id
             else None
         )
-        if (building and (building.client_type or "").casefold() == "multifamily") or (
-            is_multifamily_topic_category(previous.category_key)
-        ):
+        building_type = ""
+        if building is not None:
+            building_type = building.client_type or building.client_type_id or ""
+        if topic_is_multifamily(building_type, previous.category_key):
             raise HTTPException(
                 status_code=422,
                 detail="Multifamily topics do not use voting.",
