@@ -137,7 +137,7 @@ def _opinion_response(
         author_name=opinion.author_name,
         author_avatar_url=(avatars or {}).get(opinion.author_id, ""),
         body=opinion.body,
-        created_at=opinion.created_at,
+        created_at=_api_instant(opinion.created_at) or opinion.created_at,
         reply_to_opinion_id=opinion.reply_to_opinion_id,
         reply_to_author_name=parent.author_name if parent is not None else None,
         reply_to_body=parent.body if parent is not None else None,
@@ -162,7 +162,7 @@ def _confirmation_response(confirmation: TopicConfirmationRecord) -> TopicConfir
         id=confirmation.id,
         author_id=confirmation.author_id,
         author_name=confirmation.author_name,
-        created_at=confirmation.created_at,
+        created_at=_api_instant(confirmation.created_at) or confirmation.created_at,
         choice=choice,  # type: ignore[arg-type]
         reason=confirmation.reason,
     )
@@ -265,7 +265,9 @@ def _topic_response(
         client_id=topic.client_id,
         voting_starts_at=topic.voting_starts_at,
         voting_ends_at=topic.voting_ends_at,
-        status_entered_at=topic.status_entered_at or topic.created_at,
+        status_entered_at=_api_instant(topic.status_entered_at or topic.created_at),
+        created_at=_api_instant(topic.created_at),
+        rejection_reason=topic.rejection_reason,
         votes=[_vote_response(vote, vote_avatars) for vote in votes],
         opinions=[] if board_only else _opinion_responses(opinions or [], avatar_by_user),
         attachments=(
@@ -274,14 +276,14 @@ def _topic_response(
             else [_attachment_response(item) for item in (attachments or [])]
         ),
         completion_note=topic.completion_note,
-        completion_submitted_at=topic.completion_submitted_at,
+        completion_submitted_at=_api_instant(topic.completion_submitted_at),
         completion_round=max(1, int(topic.completion_round or 1)),
         completion_rounds=[
             {
                 "round_number": item.round_number,
                 "note": item.note if not board_only else "",
-                "submitted_at": item.submitted_at,
-                "closed_at": item.closed_at,
+                "submitted_at": _api_instant(item.submitted_at) or item.submitted_at,
+                "closed_at": _api_instant(item.closed_at) or item.closed_at,
                 "outcome": item.outcome if item.outcome in {"failed", "passed"} else "failed",
                 "confirmations": (
                     []
@@ -307,7 +309,7 @@ def _topic_response(
             else [_confirmation_response(item) for item in (confirmations or [])]
         ),
         unread_opinion_count=unread_opinion_count,
-        opinions_last_seen_at=opinions_last_seen_at,
+        opinions_last_seen_at=_api_instant(opinions_last_seen_at),
         assign_ready=assign_ready,
         has_assign_ready_alert=assign_ready,
         no_consensus=no_consensus,
@@ -356,6 +358,23 @@ def _build_topic_detail_response(
         avatar_by_user=avatar_by_user,
         board_only=False,
     )
+
+
+def _api_instant(value: str | None) -> str | None:
+    """Mark a stored naive UTC instant so browsers do not treat it as local time."""
+    if not value:
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    if text.endswith("Z") or text.endswith("+00:00"):
+        return text
+    if "T" in text:
+        zone = text[10:]
+        if "+" in zone or (len(text) >= 6 and text[-3] == ":" and text[-6] in "+-"):
+            return text
+        return f"{text}Z"
+    return text
 
 
 def _parse_naive_utc(value: str | None) -> datetime | None:
@@ -1489,8 +1508,26 @@ def submit_completion(
     Only the assigned person may submit Culminación from Temas. Other committee
     members still confirm Resultado separately.
     """
-    current = SqlTopicRepository(db).get_topic(topic_id)
-    if current is not None:
+    topics = SqlTopicRepository(db)
+    current = topics.get_topic(topic_id)
+    building = SqlClientRepository(db).get_client(actor.client_id) if actor.client_id else None
+    from app.domain.multifamily_topics import topic_is_multifamily
+
+    is_multifamily = topic_is_multifamily(
+        (building.client_type or building.client_type_id) if building else None,
+        current.category_key if current else None,
+    )
+    if current is not None and is_multifamily:
+        access = SqlAccessRepository(db)
+        actor_user = access.get_user(actor.user_id)
+        actor_role = access.get_role(actor_user.role_id) if actor_user else None
+        actor_role_name = (actor_role.name if actor_role else "").casefold()
+        if actor_role_name not in {"property_manager", "owner", "client"}:
+            raise HTTPException(
+                status_code=403,
+                detail="Only the Property Manager or Owner can submit Resultado for this topic.",
+            )
+    elif current is not None:
         if not current.assignee_user_id or current.assignee_user_id != actor.user_id:
             raise HTTPException(
                 status_code=403,
@@ -1522,6 +1559,11 @@ def submit_completion(
         raise HTTPException(status_code=409, detail="Completion already submitted.") from error
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+    if is_multifamily:
+        topics.save_topic_status(topic.id, CLOSED_STATUS_ID)
+        closed = topics.get_topic(topic.id)
+        if closed is not None:
+            topic = closed
     completion = service.list_completion_attachments_for_topics([topic.id])
     confirmations = service.list_confirmations_for_topics([topic.id])
     votes = service.list_votes_for_topics([topic.id])

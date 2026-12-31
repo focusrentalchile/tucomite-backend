@@ -35,3 +35,4 @@ class ApprovalRecord:
     updated_at: str
     status: str = APPROVAL_STATUS_PENDING
     topic_id: str | None = None
+    rejection_reason: str | None = None

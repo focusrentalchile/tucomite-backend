@@ -55,6 +55,10 @@ class MemoryTopics:
         current = self.topics[topic_id]
         self.topics[topic_id] = replace(current, status_id=status_id)
 
+    def save_topic_rejection(self, topic_id: str, reason: str | None) -> None:
+        current = self.topics[topic_id]
+        self.topics[topic_id] = replace(current, rejection_reason=reason)
+
     def add_topic(self, topic: TopicRecord) -> None:
         self.topics[topic.id] = topic
 
@@ -134,9 +138,33 @@ def test_owner_reject_closes_topic() -> None:
         title="Cobranza",
         description="Morosos.",
     )
-    decided = service.reject(pending.approval_id, client_id="client-1")
+    decided = service.reject(pending.approval_id, client_id="client-1", reason="Falta cotización.")
     assert decided.status == APPROVAL_STATUS_REJECTED
+    assert decided.rejection_reason == "Falta cotización."
     assert topics.get_topic("topic-2").status_id == 4
+    assert topics.get_topic("topic-2").rejection_reason == "Falta cotización."
+
+
+def test_owner_reject_requires_reason() -> None:
+    from app.services.approval_service import InvalidRejectionReason
+
+    approvals = MemoryApprovals()
+    topics = MemoryTopics()
+    topics.add_topic(_waiting_topic("topic-reason"))
+    service = ApprovalService(approvals, topic_repository=topics)  # type: ignore[arg-type]
+    pending = service.create_for_topic(
+        client_id="client-1",
+        topic_id="topic-reason",
+        category_id="expense",
+        title="Gasto",
+        description="Sin motivo.",
+    )
+    try:
+        service.reject(pending.approval_id, client_id="client-1", reason="  ")
+        raise AssertionError("reject should require a reason")
+    except InvalidRejectionReason:
+        pass
+    assert approvals.get(pending.approval_id).status == APPROVAL_STATUS_PENDING
 
 
 def test_delete_for_topic_removes_linked_approvals() -> None:

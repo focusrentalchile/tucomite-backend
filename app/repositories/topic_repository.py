@@ -84,6 +84,9 @@ class TopicRepository(Protocol):
     def save_topic_status(self, topic_id: str, status_id: int) -> None:
         """Update the board column for one topic."""
 
+    def save_topic_rejection(self, topic_id: str, reason: str | None) -> None:
+        """Store or clear the owner reject reason for one topic."""
+
     def mark_no_consensus_notified(self, topic_id: str, notified_at: str) -> None:
         """Store when the no-consensus email was sent for one topic."""
 
@@ -249,6 +252,14 @@ class SqlTopicRepository:
             else:
                 row.closed_at = None
 
+    def save_topic_rejection(self, topic_id: str, reason: str | None) -> None:
+        """Store or clear the owner reject reason for one topic."""
+        row = self._session.get(TopicModel, topic_id)
+        if row is None or not hasattr(row, "rejection_reason"):
+            return
+        cleaned = (reason or "").strip()
+        row.rejection_reason = cleaned[:500] if cleaned else None
+
     def mark_no_consensus_notified(self, topic_id: str, notified_at: str) -> None:
         row = self._session.get(TopicModel, topic_id)
         if row is None or not hasattr(row, "no_consensus_notified_at"):
@@ -290,6 +301,8 @@ class SqlTopicRepository:
             if topic.completion_submitted_at
             else None
         )
+        if hasattr(row, "rejection_reason"):
+            row.rejection_reason = topic.rejection_reason
 
     def save_topic_assignment(
         self,
@@ -669,11 +682,12 @@ class SqlTopicRepository:
             voting_ends_at=_to_utc_iso(getattr(row, "voting_ends_at", None)),
             no_consensus_notified_at=_to_utc_iso(getattr(row, "no_consensus_notified_at", None)),
             status_entered_at=_to_utc_iso(getattr(row, "status_entered_at", None))
-            or (row.created_at.isoformat() if getattr(row, "created_at", None) else None),
+            or _to_utc_iso(getattr(row, "created_at", None)),
             deleted_at=_to_utc_iso(getattr(row, "deleted_at", None)),
             subcategory_id=getattr(row, "subcategory_id", None),
             created_by_user_id=getattr(row, "created_by_user_id", None),
             participant_user_ids=_parse_participants(getattr(row, "participant_user_ids_json", None)),
+            rejection_reason=getattr(row, "rejection_reason", None),
         )
 
     def _options_json(self, options: tuple[TopicVoteOptionRecord, ...]) -> str:

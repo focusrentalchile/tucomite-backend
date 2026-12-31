@@ -62,6 +62,7 @@ class TopicModel(Base):
     no_consensus_notified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     status_entered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class TopicVoteModel(Base):

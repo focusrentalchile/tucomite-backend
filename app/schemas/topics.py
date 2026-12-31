@@ -231,6 +231,10 @@ class TopicResponse(BaseModel):
     no_consensus: bool = False
     # voting_ends_at + 5 days (ISO), when the consensus grace window closes.
     consensus_ends_at: str | None = None
+    # Topic creation instant (UTC ISO-8601). Stays fixed across reloads.
+    created_at: str | None = None
+    # Owner reject reason when the linked approval closed this Tema.
+    rejection_reason: str | None = None
 
 
 class TopicListResponse(BaseModel):

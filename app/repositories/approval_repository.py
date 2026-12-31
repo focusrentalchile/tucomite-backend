@@ -108,6 +108,7 @@ class SqlApprovalRepository:
             description=record.description or "",
             status=record.status or APPROVAL_STATUS_PENDING,
             topic_id=record.topic_id,
+            rejection_reason=record.rejection_reason,
             created_at=now,
             updated_at=now,
         )
@@ -125,6 +126,7 @@ class SqlApprovalRepository:
         row.description = record.description or ""
         row.status = record.status or APPROVAL_STATUS_PENDING
         row.topic_id = record.topic_id
+        row.rejection_reason = record.rejection_reason
         row.updated_at = _now()
         self._session.flush()
         return self._to_record(row)
@@ -151,4 +153,5 @@ class SqlApprovalRepository:
             updated_at=_iso(row.updated_at) or "",
             status=getattr(row, "status", None) or APPROVAL_STATUS_PENDING,
             topic_id=getattr(row, "topic_id", None),
+            rejection_reason=getattr(row, "rejection_reason", None),
         )

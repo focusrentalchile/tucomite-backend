@@ -366,6 +366,20 @@ def init_database() -> None:
                         "ADD KEY `ix_approvals_topic_id` (`topic_id`)"
                     ),
                 )
+            has_rejection_reason = connection.execute(
+                text(
+                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                    "WHERE TABLE_SCHEMA = DATABASE() "
+                    "AND TABLE_NAME = 'approvals' AND COLUMN_NAME = 'rejection_reason'"
+                ),
+            ).scalar()
+            if not has_rejection_reason:
+                connection.execute(
+                    text(
+                        "ALTER TABLE `approvals` "
+                        "ADD COLUMN `rejection_reason` TEXT NULL"
+                    ),
+                )
         blog_exist = connection.execute(
             text(
                 "SELECT COUNT(*) FROM information_schema.TABLES "
@@ -454,6 +468,10 @@ def init_database() -> None:
                 (
                     "participant_user_ids_json",
                     "ALTER TABLE `topics` ADD COLUMN `participant_user_ids_json` TEXT NULL",
+                ),
+                (
+                    "rejection_reason",
+                    "ALTER TABLE `topics` ADD COLUMN `rejection_reason` TEXT NULL",
                 ),
             ):
                 has_column = connection.execute(

@@ -39,6 +39,26 @@ def multifamily_recipients(session: Session, client_id: str) -> list[UserModel]:
     return recipients
 
 
+def property_manager_recipients(session: Session, client_id: str) -> list[UserModel]:
+    """Active Property Manager users of one building."""
+    rows = session.execute(
+        select(UserModel, RoleModel)
+        .join(RoleModel, RoleModel.id == UserModel.role_id)
+        .where(
+            UserModel.client_id == client_id,
+            UserModel.account_closed_at.is_(None),
+        ),
+    ).all()
+    recipients: list[UserModel] = []
+    seen: set[str] = set()
+    for user, role in rows:
+        if (role.name or "").casefold() != "property_manager" or user.id in seen:
+            continue
+        seen.add(user.id)
+        recipients.append(user)
+    return recipients
+
+
 def add_bell_notices(
     session: Session,
     recipients: list[UserModel],

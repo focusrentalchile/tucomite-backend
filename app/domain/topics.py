@@ -96,6 +96,8 @@ class TopicRecord:
     created_by_user_id: str | None = None
     # Building people related to the Tema; they are notified when added.
     participant_user_ids: tuple[str, ...] = ()
+    # Owner reject reason when a multifamily Tema is closed from Aprobaciones.
+    rejection_reason: str | None = None
 
 
 @dataclass(frozen=True)

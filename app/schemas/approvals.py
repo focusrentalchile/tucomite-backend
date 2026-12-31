@@ -17,6 +17,13 @@ class ApprovalResponse(BaseModel):
     updated_at: str
     status: Literal["pending", "approved", "rejected"] = "pending"
     topic_id: str | None = None
+    rejection_reason: str | None = None
+
+
+class ApprovalRejectRequest(BaseModel):
+    """Owner reject payload. A reason is required."""
+
+    reason: str = Field(min_length=1, max_length=500)
 
 
 class ApprovalListResponse(BaseModel):

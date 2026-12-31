@@ -25,5 +25,6 @@ class ApprovalModel(Base):
     # pending | approved | rejected
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
     topic_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

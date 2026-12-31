@@ -27,6 +27,10 @@ class ApprovalAlreadyDecided(Exception):
     """Raised when approve/reject runs on a non-pending row."""
 
 
+class InvalidRejectionReason(Exception):
+    """Raised when reject is called without a reason."""
+
+
 class InvalidApprovalCategory(Exception):
     """Raised when category_id is not in the multifamily catalog."""
 
@@ -111,6 +115,7 @@ class ApprovalService:
                 updated_at=latest.updated_at,
                 status=APPROVAL_STATUS_PENDING,
                 topic_id=cleaned_topic,
+                rejection_reason=None,
             )
             saved = self._repository.save(updated)
         else:
@@ -125,17 +130,34 @@ class ApprovalService:
             topic = self._topic_repository.get_topic(cleaned_topic)
             if topic is not None and topic.status_id != WAITING_STATUS_ID:
                 self._topic_repository.save_topic_status(cleaned_topic, WAITING_STATUS_ID)
+            if hasattr(self._topic_repository, "save_topic_rejection"):
+                self._topic_repository.save_topic_rejection(cleaned_topic, None)
         return saved
 
     def approve(self, approval_id: str, *, client_id: str) -> ApprovalRecord:
         """Owner accepts: approval approved and linked topic returns to Abiertos."""
         return self._decide(approval_id, client_id=client_id, status=APPROVAL_STATUS_APPROVED)
 
-    def reject(self, approval_id: str, *, client_id: str) -> ApprovalRecord:
-        """Owner rejects: approval rejected and linked topic closes."""
-        return self._decide(approval_id, client_id=client_id, status=APPROVAL_STATUS_REJECTED)
+    def reject(self, approval_id: str, *, client_id: str, reason: str) -> ApprovalRecord:
+        """Owner rejects: approval rejected, reason stored, linked topic closes."""
+        cleaned = (reason or "").strip()
+        if not cleaned:
+            raise InvalidRejectionReason()
+        return self._decide(
+            approval_id,
+            client_id=client_id,
+            status=APPROVAL_STATUS_REJECTED,
+            rejection_reason=cleaned[:500],
+        )
 
-    def _decide(self, approval_id: str, *, client_id: str, status: str) -> ApprovalRecord:
+    def _decide(
+        self,
+        approval_id: str,
+        *,
+        client_id: str,
+        status: str,
+        rejection_reason: str | None = None,
+    ) -> ApprovalRecord:
         current = self._repository.get(approval_id)
         if current is None or current.client_id != client_id:
             raise ApprovalNotFound()
@@ -151,6 +173,7 @@ class ApprovalService:
             updated_at=current.updated_at,
             status=status,
             topic_id=current.topic_id,
+            rejection_reason=rejection_reason if status == APPROVAL_STATUS_REJECTED else None,
         )
         saved = self._repository.save(updated)
         if current.topic_id and self._topic_repository is not None:
@@ -161,6 +184,11 @@ class ApprovalService:
                     DOING_STATUS_ID if status == APPROVAL_STATUS_APPROVED else CLOSED_STATUS_ID
                 )
                 self._topic_repository.save_topic_status(current.topic_id, next_status)
+                if hasattr(self._topic_repository, "save_topic_rejection"):
+                    self._topic_repository.save_topic_rejection(
+                        current.topic_id,
+                        rejection_reason if status == APPROVAL_STATUS_REJECTED else None,
+                    )
         return saved
 
 

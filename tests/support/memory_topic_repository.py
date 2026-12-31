@@ -51,6 +51,13 @@ class InMemoryTopicRepository:
             for topic in self.topics
         ]
 
+    def save_topic_rejection(self, topic_id: str, reason: str | None) -> None:
+        cleaned = (reason or "").strip() or None
+        self.topics = [
+            replace(topic, rejection_reason=cleaned) if topic.id == topic_id else topic
+            for topic in self.topics
+        ]
+
     def save_topic(self, topic: TopicRecord) -> None:
         self.topics = [topic if item.id == topic.id else item for item in self.topics]
 
